@@ -455,7 +455,7 @@ def test_einstellungen_modelle_und_chat_modell(ordner, monkeypatch):
         assert f.aktivitaet.kennzahlen["tokens_ein"].text() == "1.200"
         # 0.1.30: Reiter Erledigt · Tokens · Meldungen, live mitgezählt, Ton gesprochen in den Kacheln
         akt = f.aktivitaet
-        assert [akt.reiter.tabText(i) for i in range(akt.reiter.count())] == ["Erledigt", "Tokens", "Meldungen"]
+        assert [akt.reiter.tabText(i) for i in range(akt.reiter.count())] == ["Erledigt", "Tokens", "Meldungen", "Verbindungen nach außen"]
         assert akt.je_tag.item(0, 0).text() == "heute" and akt.je_tag.item(0, 2).text() == "1.200"
         assert not akt.je_tag.isHidden() and not akt.je_art.isHidden()          # mit Tokens wieder da (0.1.32)
         # Reiterwechsel ändert die Höhe der Seite nicht (Peter 03.12.: „die App wird größer und kleiner“)
