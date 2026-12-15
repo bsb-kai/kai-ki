@@ -69,6 +69,10 @@ def kai_hosts(verbindungen: list) -> list[str]:
 def kai_adressen_setzen(verbindungen: list) -> None:
     """Die erlaubten KAI-Rechner ablegen — App und Hilfsprozesse lesen sie (der Haken prüft alle 10 s, ob sich die Datei geändert hat)."""
     try:
+        try:   # im eigenen Prozess sofort gültig (nicht erst nach dem nächsten Blick in die Datei)
+            haken().kai_setzen(kai_hosts(verbindungen))
+        except Exception:  # noqa: BLE001
+            pass
         ordner().mkdir(parents=True, exist_ok=True)
         p = erlaubt_datei(); tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps({"hosts": kai_hosts(verbindungen), "stand": time.strftime("%Y-%m-%d %H:%M:%S")}), "utf-8")
@@ -99,7 +103,7 @@ def einrichten(verbindungen: list | None = None) -> None:
         aufraeumen()
         os.environ.update(OFFLINE)                  # Vorgabe für alles, was die App startet; Laden nimmt sie ausdrücklich heraus
         h = haken()
-        h.konfigurieren(str(protokoll_datei()), str(erlaubt_datei()), "App", "")
+        h.konfigurieren(str(protokoll_datei()), str(erlaubt_datei()), "App", "", kai_hosts=kai_hosts(verbindungen or []))
         h.installieren()
         beginn = ordner() / "beginn.txt"
         if not beginn.exists():

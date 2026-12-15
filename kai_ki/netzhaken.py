@@ -39,12 +39,21 @@ _zaehler = {}                        # (ziel, port, teil, erlaubt, grund) → {n
 _sperre = _threading.Lock()
 _neu = _threading.Event()
 _faden = None
-_kai = {"hosts": frozenset(), "mtime": None, "geprueft": 0.0}
+_kai = {"hosts": frozenset(), "mtime": None, "geprueft": 0.0, "fest": frozenset()}
 _orig = {}
 
 
-def konfigurieren(protokoll="", erlaubt="", teil="App", freigabe=""):
+def konfigurieren(protokoll="", erlaubt="", teil="App", freigabe="", kai_hosts=None):
     _einst.update(protokoll=protokoll or "", erlaubt=erlaubt or "", teil=teil or "App", freigabe=freigabe or "")
+    # 0.1.47: die KAI-Rechner gleich beim Einrichten mitgeben — die allererste Verbindung nach dem Start stand sonst als
+    # „unerwartet“ da (Mac mini 15.12., 05:23: kai-bsb.de), obwohl es KAI war
+    if kai_hosts is not None:
+        kai_setzen(kai_hosts)
+
+
+def kai_setzen(hosts):
+    """Die gekoppelten KAI-Rechner im eigenen Prozess sofort gelten lassen (zusätzlich zur Datei für die Hilfsprozesse)."""
+    _kai["fest"] = frozenset(str(h).lower() for h in (hosts or []) if h)
 
 
 @_contextlib.contextmanager
@@ -71,11 +80,16 @@ def _jetzt_freigabe():
 
 
 def _kai_hosts():
+    return _kai["fest"] | _kai_hosts_datei()
+
+
+def _kai_hosts_datei():
     p = _einst["erlaubt"]
     if not p:
         return frozenset()
     jetzt = _time.time()
-    if jetzt - _kai["geprueft"] < 10:
+    # eine LEERE Liste nicht 10 s lang zwischenspeichern — sonst gilt KAI direkt nach dem Start als unbekannt
+    if jetzt - _kai["geprueft"] < 10 and _kai["hosts"]:
         return _kai["hosts"]
     _kai["geprueft"] = jetzt
     try:

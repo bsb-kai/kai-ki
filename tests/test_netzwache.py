@@ -21,7 +21,7 @@ def ordner(tmp_path, monkeypatch):
     h.deinstallieren()
     with h._sperre:
         h._zaehler.clear()
-    h._kai.update(hosts=frozenset(), mtime=None, geprueft=0.0)
+    h._kai.update(hosts=frozenset(), mtime=None, geprueft=0.0, fest=frozenset())
     yield tmp_path
     h.deinstallieren()
     h.konfigurieren("", "", "App", "")
@@ -265,3 +265,15 @@ def test_netz_zeilen_fuer_aktivitaet():
     assert z[1][1] == "kai-bsb.de" and z[1][5] == "erlaubt – KAI"
     assert "1 unerwartet" in af.netz_kopf(e)
     assert "nur KAI" in af.netz_kopf(e[1:]) and "keine Verbindung" in af.netz_kopf([])
+
+
+def test_kai_gilt_sofort_nach_dem_start(ordner):
+    """0.1.47 (Mac mini 15.12., 05:23): die erste Verbindung zu KAI nach dem Start stand als „unerwartet“ da. Die gekoppelten
+    KAI-Rechner gelten jetzt sofort — auch wenn die Datei noch fehlt bzw. ein leerer Stand zwischengespeichert war."""
+    h = netzhaken.laden()
+    h.konfigurieren(str(ordner / "p.jsonl"), str(ordner / "fehlt.json"), "App", "")
+    assert h.einstufen("kai-bsb.de", "65.108.13.203")[0] is False          # ohne Angabe: unbekannt
+    netzwache.kai_adressen_setzen([{"kai_url": "https://kai-bsb.de/test", "token": "x"}])
+    assert h.einstufen("kai-bsb.de", "65.108.13.203")[:2] == (True, "KAI")  # sofort, ohne 10 s Wartezeit
+    h.konfigurieren(str(ordner / "p.jsonl"), str(ordner / "fehlt.json"), "App", "", kai_hosts=["kai-bsb.de"])
+    assert h.einstufen("KAI-BSB.DE", None)[:2] == (True, "KAI")
