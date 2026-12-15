@@ -33,6 +33,7 @@ import time
 
 from .einstellungen import MODELLE
 from . import engine as engine_modul
+from . import netzwache
 from .engine import Engine, antwort_ergaenzen, chat_nachrichten
 from .kai import Kai, KaiFehler
 from .seite import texterkennung, zu_png
@@ -139,6 +140,10 @@ class Arbeiter(threading.Thread):
                 z["modelle"] = engine_modul.bestaetigte_modelle()
             except Exception:  # noqa: BLE001 — nie das Lebenszeichen gefährden
                 z["modelle"] = []
+        # 0.1.46: Verbindungen nach außen der letzten 7 Tage (KAI zeigt „nur KAI ✓“ bzw. „n unerwartete Ziele“); ältere KAI übergehen es
+        v = netzwache.zusammenfassung_zwischengespeichert()
+        if v is not None:
+            z["verbindungen"] = v
         return z
 
     def modell_fuer(self, a: dict) -> tuple[str | None, str | None]:

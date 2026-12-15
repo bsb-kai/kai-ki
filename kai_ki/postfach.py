@@ -469,6 +469,12 @@ def anmeldefehler_text(konto: dict, text: str) -> str:
 def verbinden(konto: dict, schluesselbund, oeffnen=None, post=None, zugang: str | None = None):
     """Verbindung herstellen und anmelden → Postfach. `zugang` = Passwort bzw. Zugangsschlüssel direkt (beim Prüfen eines neuen
     Kontos, bevor etwas gespeichert ist); sonst aus dem Schlüsselbund."""
+    from . import netzwache
+    with netzwache.freigabe("Aufräumen (Postfach)", "Aufräumen"):    # 0.1.46: ausdrücklicher Vorgang → erlaubte Verbindungen
+        return _verbinden(konto, schluesselbund, oeffnen, post, zugang)
+
+
+def _verbinden(konto: dict, schluesselbund, oeffnen=None, post=None, zugang: str | None = None):
     oauth = ANBIETER.get(konto.get("anbieter"), {}).get("anmeldung") == "oauth"
     geheim = zugang
     if geheim is None:

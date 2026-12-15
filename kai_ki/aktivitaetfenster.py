@@ -7,7 +7,9 @@ Summen je Tag und je Art; die Kacheln oben zeigen auch den gesprochenen Ton (Spr
 Strom und Wärme, Verbindung zu KAI (letzter Kontakt, wartende Aufträge); Tempo gelb, wenn deutlich langsamer als üblich.
 0.1.32 (Peter 03.12.: „Hier scheint etwas noch nicht genau zu passen mit der Token-Anzeige“ — 227 Aufträge, 0 Tokens, leere Tabellen):
 die Zahl stimmte (nur Sprechen und Hören, die rechnen ohne Tokens), sah aber nach Fehler aus. Die Kacheln sagen jetzt „nur Chat und
-Lesen“, und ohne Aufträge mit Tokens stehen statt leerer Tabellen nur der Hinweis und die Erklärung."""
+Lesen“, und ohne Aufträge mit Tokens stehen statt leerer Tabellen nur der Hinweis und die Erklärung.
+0.1.46 (Peter 14.12.: „nachweislich nur mit KAI“): Reiter „Verbindungen nach außen“ — jede ausgehende Verbindung der App und ihrer
+Hilfsprozesse der letzten 7 Tage (netzwache.eintraege), unerwartete rot und oben; die Zahl steht im Reiter."""
 import html
 import time
 
@@ -16,7 +18,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QListWidget,
                                QProgressBar, QSizePolicy, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from . import modelle
+from . import modelle, netzwache
 from .aktivitaet import (ART_NAME, KONTEXT, dauer_text, langsam, live_text, tag_text, tempo_markierungen, token_uebersicht,
                          ueblich_tempo, zahl, zeit_text)
 from .aussehen import farbe, ton
@@ -25,6 +27,29 @@ from .rechner import DRUCK_TEXT, WAERME_TEXT, gb, seit_text
 SPALTEN = ["Wann", "Von", "Art", "Dauer", "Tokens hinein", "Tokens heraus", "Tokens/s", "    Ergebnis"]
 TAG_SPALTEN = ["Tag", "Aufträge", "Tokens hinein", "Tokens heraus", "Ø hinein", "Ø heraus", "Rechenzeit", "Tokens/s"]
 ART_SPALTEN = ["Art", "Von", "Aufträge", "Ø hinein", "Ø heraus", "Größte Frage", "Ø Dauer", "Tokens/s"]
+NETZ_SPALTEN = ["Zuletzt", "Ziel", "Port", "Teil", "Anzahl", "Einstufung"]
+NETZ_TAKT_S = 10                       # das Protokoll höchstens alle 10 s lesen (und nur, wenn der Reiter offen ist)
+
+
+def netz_zeilen(eintraege: list[dict]) -> list[list[str]]:
+    """Zeilen für „Verbindungen nach außen“ (rein, getestet)."""
+    raus = []
+    for e in eintraege:
+        ziel = e["ziel"] + (f" ({e['ip']})" if e.get("ip") and e["ip"] != e["ziel"] else "")
+        einst = f"erlaubt – {e['grund']}" if e.get("erlaubt") else "UNERWARTET"
+        raus.append([zeit_text(time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(e.get("zuletzt") or 0))), ziel, str(e.get("port") or ""),
+                     e.get("teil") or "", zahl(e.get("anzahl") or 0), einst])
+    return raus
+
+
+def netz_kopf(eintraege: list[dict]) -> str:
+    unerwartet = len({(e["ziel"], e["port"]) for e in eintraege if not e.get("erlaubt")})
+    if not eintraege:
+        return "Letzte 7 Tage: keine Verbindung nach außen protokolliert."
+    if not unerwartet:
+        return f"Letzte 7 Tage: {zahl(len(eintraege))} Ziele — nur KAI, lokales Netz und ausdrückliche Vorgänge ✓"
+    return f"Letzte 7 Tage: {zahl(len(eintraege))} Ziele, davon {zahl(unerwartet)} unerwartet"
+
 REITER_HOEHE = 340   # Erledigt: Tabelle mind. 220 px + Hinweis; Meldungen: Liste mind. 160 px — beide passen hinein
 KACHELN = (("anzahl", "Aufträge heute"), ("tokens_ein", "Tokens hinein (Frage + Daten)\nnur Chat und Lesen"),
            ("tokens_aus", "Tokens heraus (Antwort)\nnur Chat und Lesen"),
@@ -146,10 +171,22 @@ class AktivitaetFenster(QWidget):
         s3 = QWidget(); v4 = QVBoxLayout(s3); v4.setContentsMargins(0, 8, 0, 0)
         self.meldungen = QListWidget(); self.meldungen.setMinimumHeight(160); v4.addWidget(self.meldungen)
         self.reiter.addTab(s3, "Meldungen")
+        # Verbindungen nach außen (0.1.46)
+        s4 = QWidget(); v5 = QVBoxLayout(s4); v5.setContentsMargins(0, 8, 0, 0); v5.setSpacing(6)
+        self.netz_kopf = QLabel(""); self.netz_kopf.setWordWrap(True); self.netz_kopf.setObjectName("gruppenkopf"); v5.addWidget(self.netz_kopf)
+        self.netz = tabelle_bauen(NETZ_SPALTEN, 180, 1); v5.addWidget(self.netz, 1)
+        ne = QLabel("Jede ausgehende Verbindung dieser App und ihrer Hilfsprozesse (Stimme, Mikrofon, Laden, Training). Erlaubt sind die "
+                    "gekoppelten KAI-Adressen, das lokale Netz und ausdrückliche Vorgänge (Laden unter „Modelle“, Training, Aufräumen mit "
+                    "Postfach, Koppeln). Nicht erfasst: Verkehr zum eigenen Rechenprogramm auf diesem Mac und Programme, die kein Python "
+                    "sind (llama-server, uv). Protokoll: Ordner „verbindungen“, 30 Tage.")
+        ne.setWordWrap(True); ton(ne, "leise"); v5.addWidget(ne)
+        self.reiter.addTab(s4, "Verbindungen nach außen")
+        self._netz_reiter = self.reiter.count() - 1; self._netz_zeit = 0.0
+        self.reiter.currentChanged.connect(lambda _i: self.netz_fuellen(sofort=True))
         # Alle Reiter gleich hoch (Peter 2026-12-03: „wenn … zwischen Token und Meldungen hin und her gewechselt wird, dann wird das
         # Bild kleiner und größer“): sonst richtet sich die Höhe nach dem gerade sichtbaren Reiter, und die scrollende Seite springt
         # bei jedem Wechsel (Meldungen war 32 px höher). Die Reiter füllen den Platz, den die Seite ihnen gibt, mindestens REITER_HOEHE.
-        for s in (s1, s2, s3):
+        for s in (s1, s2, s3, s4):
             s.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
         self.reiter.setMinimumHeight(REITER_HOEHE)
         lay.addWidget(self.reiter, 1)
@@ -274,6 +311,29 @@ class AktivitaetFenster(QWidget):
         self.kennzahlen["ton_s"].setText(dauer_text(h.get("ton_s") or 0))
         if len(self.protokoll.erledigt) != self._anzahl or (self.protokoll.erledigt and self.tabelle.rowCount() == 0):
             self.tabelle_fuellen()
+        self.netz_fuellen()
+
+    def netz_fuellen(self, sofort: bool = False):
+        """Reiter „Verbindungen nach außen“: Zahl im Reitertitel immer (alle 10 s), Tabelle nur, wenn er offen ist."""
+        if not sofort and time.time() - self._netz_zeit < NETZ_TAKT_S:
+            return
+        self._netz_zeit = time.time()
+        try:
+            netzwache.jetzt_schreiben()
+            daten = netzwache.eintraege()
+        except Exception:  # noqa: BLE001
+            daten = []
+        unerwartet = len({(e["ziel"], e["port"]) for e in daten if not e.get("erlaubt")})
+        self.reiter.setTabText(self._netz_reiter, "Verbindungen nach außen" + (f" ({unerwartet} unerwartet)" if unerwartet else ""))
+        if self.reiter.currentIndex() != self._netz_reiter and not sofort:
+            return
+        self.netz_kopf.setText(netz_kopf(daten))
+        ton(self.netz_kopf, "rot" if unerwartet else "gruen")
+        zeilen_setzen(self.netz, netz_zeilen(daten), {2, 4})
+        for i, e in enumerate(daten):
+            if not e.get("erlaubt"):
+                for c in range(self.netz.columnCount()):
+                    self.netz.item(i, c).setForeground(QColor(farbe("rot")))
 
     def tabelle_fuellen(self):
         daten = self.protokoll.erledigt; self._anzahl = len(daten)

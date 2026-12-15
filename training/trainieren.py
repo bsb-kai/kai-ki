@@ -108,13 +108,19 @@ def speicher_gb():
         return 0
 
 
-def ausfuehren(befehl, log, mitschreiben=True):
-    """Programm starten, Ausgabe live zeigen und in die Logdatei schreiben; liefert die Ausgabe als Text."""
+# 0.1.46 (Peter 2026-12-14): mlx-lm fragt beim Laden eines Modells sonst bei Hugging Face nach neueren Fassungen. Das Grundmodell
+# wird deshalb einmal ausdrücklich geholt (Schritt 2, mit Netz — das Training ist ein Vorgang auf Knopfdruck), gerechnet wird ohne Netz.
+OFFLINE = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
+           "DO_NOT_TRACK": "1", "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"}
+
+
+def ausfuehren(befehl, log, mitschreiben=True, offline=False):
+    """Programm starten, Ausgabe live zeigen und in die Logdatei schreiben; liefert die Ausgabe als Text. `offline` = ohne Netz rechnen."""
     print("  $ " + " ".join(str(x) for x in befehl), flush=True)
     raus = []
     with open(log, "a", encoding="utf-8") as f, subprocess.Popen(
             [str(x) for x in befehl], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-            env={**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}) as p:   # Fortschritt sofort, ohne Farbcodes
+            env={**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", **(OFFLINE if offline else {})}) as p:   # sofort, ohne Farbcodes
         for zeile in p.stdout:
             raus.append(zeile)
             if mitschreiben:
@@ -187,15 +193,18 @@ def main():
     # --mask-prompt: gelernt (und gemessen) wird nur die Antwort, nicht Systemtext/Frage/Daten
     gemeinsam = ["--model", basis, "--data", daten, "--max-seq-length", a.laenge, "--mask-prompt"]
     melden("2/6 Kontrolle vorher (Grundmodell ohne Training)")
+    if not Path(basis).exists():                 # Grundmodell einmal holen (mit Netz); danach rechnet mlx-lm ohne Netz
+        ausfuehren([py, "-c", "import sys; from huggingface_hub import snapshot_download as s; print(s(sys.argv[1]))", basis], log, False)
     vorher = verlust_lesen(ausfuehren([py, "-m", "mlx_lm", "lora", *gemeinsam, "--adapter-path", "", "--test", "--test-batches", -1],
-                                       log, False))
+                                       log, False, offline=True))
     print(f"  Fehlerwert vorher: {vorher}")
 
     melden("3/6 Training (das dauert — je nach Menge 20 bis 90 Minuten)")
     ausfuehren([py, "-m", "mlx_lm", "lora", *gemeinsam, "--train", "--adapter-path", adapter, "--iters", iters,
-                "--batch-size", 1, "--num-layers", a.schichten, "--learning-rate", a.lernrate, "--grad-checkpoint", "--steps-per-eval", 50, "--save-every", 100, "--seed", 7], log)
+                "--batch-size", 1, "--num-layers", a.schichten, "--learning-rate", a.lernrate, "--grad-checkpoint", "--steps-per-eval", 50, "--save-every", 100, "--seed", 7], log,
+               offline=True)
     nachher = verlust_lesen(ausfuehren([py, "-m", "mlx_lm", "lora", *gemeinsam, "--adapter-path", adapter, "--test",
-                                        "--test-batches", -1], log, False))
+                                        "--test-batches", -1], log, False, offline=True))
     print(f"  Fehlerwert nachher: {nachher} (vorher {vorher}) — kleiner ist besser")
     if vorher is not None and nachher is not None and nachher >= vorher:
         print("  Achtung: auf den Kontroll-Beispielen nicht besser geworden. Weiter geht es trotzdem; ob es sich lohnt,"
@@ -209,11 +218,11 @@ def main():
              "print(s(sys.argv[1], allow_patterns=['*.json', '*.safetensors', '*.jinja', '*.txt', '*.model']))")
     ordner = [z for z in ausfuehren([py, "-c", holen, original], log, False).splitlines() if z.strip()][-1].strip()
     zusammen = lauf / "zusammen"
-    ausfuehren([gguf_py, "-I", Path(__file__).with_name("zusammenfuehren.py"), ordner, adapter, zusammen], log)
+    ausfuehren([gguf_py, "-I", Path(__file__).with_name("zusammenfuehren.py"), ordner, adapter, zusammen], log, offline=True)
 
     melden("5/6 Umwandeln für die App (GGUF, 4 Bit)")
     f16 = lauf / "kai-eigen-f16.gguf"
-    ausfuehren([gguf_py, umwandler, zusammen, "--outfile", f16, "--outtype", "f16"], log)
+    ausfuehren([gguf_py, umwandler, zusammen, "--outfile", f16, "--outtype", "f16"], log, offline=True)
     ergebnis = lauf / "kai-eigen.gguf"
     ausfuehren([quant, f16, ergebnis, "Q4_K_M"], log)
     if not a.behalten:

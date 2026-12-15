@@ -30,6 +30,37 @@ ab 0.1.22 auch von **E-Mail-Postfächern** (iCloud, web.de, Outlook.com/Live, an
 Quelle liegt im KAI-Repo unter `edge/kai-ki/` und wird hierher gespiegelt. Release: Version in `kai_ki/__init__.py`
 anheben, Tag `vX.Y.Z` pushen → GitHub baut die App (macOS arm64) und legt das Release an.
 
+## Nur mit KAI: kein stilles Nachfragen, Verbindungen protokolliert (0.1.46)
+
+Peter 2026-12-14: die App auf dem Mac mini soll nachweislich nur mit KAI sprechen. Befund 13.12.: huggingface_hub, mlx-lm, mlx-whisper,
+mlx-audio und transformers fragen beim Start eines Modells bei Hugging Face nach neueren Fassungen, auch wenn es schon auf dem Mac liegt.
+Bewusst **keine Sperre** — nur diese zwei Punkte:
+
+- **Offline-Schalter** (`kai_ki/netzwache.py`, `OFFLINE`): `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`, `HF_DATASETS_OFFLINE`,
+  `HF_HUB_DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `HF_HUB_DISABLE_IMPLICIT_TOKEN`, `LLAMA_OFFLINE` = 1. Gesetzt in der App (`os.environ`, Vorgabe für alles,
+  was sie startet), im Dienst der Stimme (`sprecher_qwen.py`, beide Sprecher; der Rückfall „einmal mit Netz“ von 0.1.37 ist entfallen), im
+  Dienst des Mikrofons (`hoerer.py` — startet nur noch, wenn Whisper auf dem Mac liegt, sonst Meldung „unter Modelle laden“; vorher lud der
+  Dienst es still), für llama-server (startet ohnehin mit `-m` auf geprüfte Dateien) und im Training für alle mlx-lm-/Umwandler-Schritte
+  (`training/trainieren.py`; das Grundmodell holt Schritt 2 vorher einmal ausdrücklich). **Ohne** Schalter: nur das Laden unter
+  Einstellungen → „Modelle auf diesem Mac“ (`modelle._snapshot`) und der Vorab-Download des Trainings. Aufgelöst wird im Zwischenspeicher
+  (`refs/main` → Stand) — mit `HF_HUB_OFFLINE` fragt huggingface_hub die Hub-API nicht.
+- **Protokoll** (`kai_ki/netzhaken.py`): ein Haken auf `socket.socket.connect`/`connect_ex` (Namen aus `socket.getaddrinfo`) zählt jede
+  ausgehende TCP-Verbindung je Ziel, Port, Teil und Einstufung und schreibt in einem eigenen Faden (neues Ziel sofort, sonst alle 20 s, beim
+  Beenden) nach `verbindungen/verbindungen.jsonl` (ab 5 MB → `.1`, beim Start fällt alles älter als 30 Tage weg). Er verhindert und
+  verzögert nichts; jeder Fehler im Haken wird geschluckt. In der App direkt, in den Hilfsprozessen als `verbindungen/haken/sitecustomize.py`
+  über `PYTHONPATH` (`netzwache.kind_env(teil, freigabe, offline)`). Nicht protokolliert: 127.0.0.1/::1 (llama-server), UDP, eingehend
+  (Heimnetz), Programme, die kein Python sind (llama-server, uv).
+- **Einstufung:** erlaubt „KAI“ (Rechner der gekoppelten Adressen, `verbindungen/kai-adressen.json`), „lokales Netz“ (private Adressen),
+  „<Vorgang>“ während eines ausdrücklichen Vorgangs — Laden (Modelle), Laden (Modell beim Start), Laden (Rechenprogramm llama.cpp),
+  Einrichten (Werkzeug uv), Training, Aufräumen (Postfach / Microsoft-Anmeldung), Koppeln mit KAI; sonst **unerwartet**.
+  Hinweis: lädt die App ein Modell beim Start, weil es fehlt, bzw. nach einem Update eine neue llama.cpp-Fassung, steht das mit eigenem Grund da.
+- **Anzeige:** Aktivität → Reiter „Verbindungen nach außen“ (7 Tage, unerwartete rot und oben, Zahl im Reitertitel).
+- **An KAI:** `hallo` trägt `info.verbindungen = {seit, tage, unerwartet, gekuerzt, ziele: [{ziel, port, teil, anzahl, zuletzt, erlaubt,
+  grund}]}` (7 Tage, höchstens 50 Ziele, unerwartete zuerst; höchstens einmal je Minute neu gelesen). KAI ab diesem Stand speichert es in
+  `ki_geraete.verbindungen_json` und zeigt unter Administration → KI → Geräte „nur KAI ✓“ bzw. „n unerwartete Ziele“; ältere KAI übergehen das Feld.
+- Prüfungen: `tests/test_netzwache.py` (Haken protokolliert und stört nie, Einstufung, Hilfsprozess über sitecustomize, Offline-Schalter je
+  Prozess, Laden mit Netz, Rotation/30 Tage, Zusammenfassung).
+
 ## Sichere Quellen, Testmodelle, Modell aus KAI (0.1.40)
 
 Peter 2026-12-09 („Qwen 4 testen, aber nur aus sicheren Quellen“ — Modelldateien sind nicht signiert, also Herkunft + Prüfsumme):

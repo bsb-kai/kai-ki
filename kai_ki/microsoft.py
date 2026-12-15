@@ -140,8 +140,10 @@ def code_einloesen(client_id: str, code: str, verifier: str, rueckruf: str, post
     if post is None:
         import requests
         post = requests.post
-    r = post(TOKEN_URL, data={"client_id": client_id, "grant_type": "authorization_code", "code": code, "redirect_uri": rueckruf,
-                              "code_verifier": verifier, "scope": SCOPES}, timeout=30)
+    from . import netzwache
+    with netzwache.freigabe("Aufräumen (Microsoft-Anmeldung)", "Aufräumen"):
+        r = post(TOKEN_URL, data={"client_id": client_id, "grant_type": "authorization_code", "code": code, "redirect_uri": rueckruf,
+                                  "code_verifier": verifier, "scope": SCOPES}, timeout=30)
     return _token_antwort(r)
 
 
@@ -154,8 +156,10 @@ def erneuern(client_id: str, refresh_token: str, post=None) -> dict:
     if post is None:
         import requests
         post = requests.post
-    r = post(TOKEN_URL, data={"client_id": client_id, "grant_type": "refresh_token", "refresh_token": refresh_token,
-                              "scope": SCOPES}, timeout=30)
+    from . import netzwache
+    with netzwache.freigabe("Aufräumen (Microsoft-Anmeldung)", "Aufräumen"):
+        r = post(TOKEN_URL, data={"client_id": client_id, "grant_type": "refresh_token", "refresh_token": refresh_token,
+                                  "scope": SCOPES}, timeout=30)
     return _token_antwort(r)
 
 

@@ -23,6 +23,7 @@ from .kai import Kai, KaiFehler, adresse_ordnen
 from . import modelle
 from . import rechner
 from . import autostart
+from . import netzwache
 from .lader import ABGEBROCHEN, Lader
 from .modellliste import ModellListe
 from .engine import parallel_plaetze
@@ -350,6 +351,8 @@ class Fenster(QMainWindow):
         # mehrere Verbindungen (Peter 2026-11-18: „Test und Produktion anbinden“) — je Verbindung ein Ablauf,
         # Modell, Sprecher und Hörer gibt es nur einmal auf dem Mac
         self.cfg["verbindungen"] = verbindungen(self.cfg)
+        # 0.1.46: Verbindungen nach außen protokollieren + Offline-Schalter (vor allem anderen, was eine Verbindung aufbauen könnte)
+        netzwache.einrichten(self.cfg["verbindungen"])
         self.ablaeufe: list[Arbeiter] = []
         self.stati: dict = {}
         self.engine: Engine | None = None
@@ -945,14 +948,15 @@ class Fenster(QMainWindow):
         if not adresse or not code:
             QMessageBox.warning(self, "KAI KI", "Bitte KAI-Adresse und Code eintragen."); return
         try:
-            r = Kai(adresse).koppeln(code)
+            with netzwache.freigabe("Koppeln mit KAI"):          # die neue Adresse ist erst danach als KAI eingetragen
+                r = Kai(adresse).koppeln(code)
         except KaiFehler as e:
             QMessageBox.warning(self, "KAI KI", str(e)); return
         # gleiche Adresse = Gerät neu gekoppelt (ersetzt), sonst eine weitere Verbindung
         self.cfg["verbindungen"] = [v for v in self.cfg["verbindungen"] if v["kai_url"].rstrip("/") != adresse] + [{"kai_url": adresse, "token": r["token"], "name": r["name"]}]
         for k in ("kai_url", "token", "name"):     # alte Einzel-Felder nicht mehr pflegen
             self.cfg.pop(k, None)
-        speichern(self.cfg)
+        speichern(self.cfg); netzwache.kai_adressen_setzen(self.cfg["verbindungen"])
         self.code.clear(); self.adresse.clear(); self._koppeln_offen = False; self.verbindungen_zeigen(); self.training.auffrischen()
         self.anhalten(); self.starten()
 
@@ -963,6 +967,7 @@ class Fenster(QMainWindow):
         if QMessageBox.question(self, "KAI KI", f"Verbindung „{bezeichnung(v['kai_url'])}“ ({v['kai_url']}) entfernen? Die App holt dort dann keine Aufträge mehr.") != QMessageBox.Yes:
             return
         self.cfg["verbindungen"].pop(i); self.cfg.pop("kai_url", None); self.cfg.pop("token", None); speichern(self.cfg)
+        netzwache.kai_adressen_setzen(self.cfg["verbindungen"])
         self.anhalten(); self.verbindungen_zeigen(); self.training.auffrischen()
         if self.cfg["verbindungen"]:
             self.starten()

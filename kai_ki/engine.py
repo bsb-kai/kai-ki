@@ -21,7 +21,7 @@ from pathlib import Path
 
 import requests
 
-from . import pruefung
+from . import netzwache, pruefung
 from .einstellungen import MODELLE, ORDNER, eigenes_modell, geladen_liste, geladen_merken
 from .pruefung import PruefFehler
 
@@ -101,7 +101,8 @@ def programm_laden(melden=print, mindest: str | None = None) -> Path:
         soll = pruefung.LLAMA
         try:
             melden(f"Rechenprogramm llama.cpp {soll['tag']} wird geladen{f' (installiert: {ist})' if p and ist else ''} …")
-            d = requests.get(soll["url"], timeout=600, headers={"User-Agent": "KAI-KI"})
+            with netzwache.freigabe("Laden (Rechenprogramm llama.cpp)", "Lader"):   # feste Fassung + SHA-256 (pruefung.LLAMA)
+                d = requests.get(soll["url"], timeout=600, headers={"User-Agent": "KAI-KI"})
             d.raise_for_status()
             programm_pruefen(d.content, soll)
         except Exception as e:  # noqa: BLE001 — offline o. ä.: ältere Ausgabe weiter benutzen, wenn sie reicht
@@ -613,14 +614,16 @@ class Engine:
         uebrig_gebliebene_beenden(self.melden, self.port, self.pid_datei)
         server = programm_laden(self.melden, MODELLE[self.modell_key].get("llama_min"))
         MODELL_ORDNER.mkdir(parents=True, exist_ok=True)
-        umgebung = {**os.environ, "LLAMA_CACHE": str(MODELL_ORDNER)}
+        # 0.1.46: llama-server startet mit -m auf geprüfte Dateien (lädt nichts); Offline-Schalter trotzdem (LLAMA_OFFLINE, HF_*)
+        umgebung = {**os.environ, **netzwache.OFFLINE, "LLAMA_CACHE": str(MODELL_ORDNER)}
         geprueft = None
         if eigenes_modell(self.modell_key) is None:
             # 0.1.40: fehlende Dateien selbst laden (feste Revision), dann ALLE Dateien gegen die SHA-256 prüfen — weicht eine ab,
             # startet das Modell nicht (PruefFehler, kein neuer Versuch). Gestartet wird mit -m auf genau die geprüften Dateien.
             if not auf_dem_mac(self.modell_key):
                 self.melden(f"{self.modell_name} wird geladen (beim ersten Mal {MODELLE[self.modell_key]['groesse']} Download) …")
-                herunterladen(self.modell_key, fortschritt, getattr(self, "_halt", None), self.melden)
+                with netzwache.freigabe("Laden (Modell beim Start)", "Lader"):    # 0.1.46: im Protokoll mit eigenem Grund
+                    herunterladen(self.modell_key, fortschritt, getattr(self, "_halt", None), self.melden)
             fortschritt("Prüfe Modelldateien (SHA-256) …", None)
             geprueft = pruefung.modell_pruefen(self.modell_key, MODELL_ORDNER, fortschritt)
             self.melden(f"{self.modell_name}: Prüfsummen stimmen ({pruefung.QUELLEN[self.modell_key]['repo']} @ "

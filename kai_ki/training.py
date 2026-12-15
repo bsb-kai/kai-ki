@@ -113,8 +113,10 @@ def einrichten(melden=print) -> None:
             vorhanden = ""
         if vorhanden != tag:
             melden(f"Training wird eingerichtet: Umwandler aus llama.cpp {tag} …")
-            d = requests.get(f"https://github.com/ggml-org/llama.cpp/archive/refs/tags/{tag}.tar.gz", timeout=600,
-                             headers={"User-Agent": "KAI-KI"})
+            from . import netzwache
+            with netzwache.freigabe("Training (Einrichten)", "Training"):
+                d = requests.get(f"https://github.com/ggml-org/llama.cpp/archive/refs/tags/{tag}.tar.gz", timeout=600,
+                                 headers={"User-Agent": "KAI-KI"})
             d.raise_for_status()
             shutil.rmtree(LLAMA_SRC, ignore_errors=True)
             _entpacken_ohne_obersten(d.content, LLAMA_SRC)
@@ -220,7 +222,11 @@ class Trainingslauf:
         befehl = [str(PY_MLX), str(skript_ordner() / "trainieren.py"), str(self.datei), *self.zusatz]
         if shutil.which("caffeinate"):
             befehl = ["caffeinate", "-i", *befehl]           # der Mac schläft während des Trainings nicht ein
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "KAI_KI_ORDNER": str(ORDNER), "NO_COLOR": "1"}
+        # 0.1.46: das Training ist ein ausdrücklicher Vorgang (Knopf „Training starten“) — es holt beim ersten Mal das Grundmodell,
+        # deshalb mit Netz und als erlaubt protokolliert; trainieren.py rechnet danach ohne Netz (Offline-Schalter für mlx-lm)
+        from . import netzwache
+        env = netzwache.kind_env({**os.environ, "PYTHONUNBUFFERED": "1", "KAI_KI_ORDNER": str(ORDNER), "NO_COLOR": "1"}, teil="Training",
+                                 freigabe="Training", offline=False)
         self.proc = subprocess.Popen(befehl, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env,
                                      start_new_session=True)
         for z in self.proc.stdout:

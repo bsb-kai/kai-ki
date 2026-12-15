@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import engine
+from . import engine, netzwache
 from .einstellungen import MODELLE, geladen_liste, geladen_merken, modelle_verfuegbar
 
 TTS_GB = 4.5                         # Qwen3-TTS 1.7B bf16 je Modell (Hugging Face, mlx-community, gut 4,5 GB)
@@ -115,7 +115,10 @@ def _snapshot(python: Path, hf_home: Path, repo: str, fortschritt, erwartet_gb: 
     code = "import sys\nfrom huggingface_hub import snapshot_download\nprint(snapshot_download(sys.argv[1]), flush=True)\n"
     hf_home.mkdir(parents=True, exist_ok=True)
     anfang = engine.ordner_bytes(hf_home)
-    env = {**os.environ, "HF_HOME": str(hf_home), "HF_HUB_DISABLE_PROGRESS_BARS": "1"}
+    # 0.1.46: der EINE ausdrückliche Weg, der Sprach-/Hörmodelle holt — deshalb mit Netz (ohne Offline-Schalter), protokolliert als
+    # erlaubter Vorgang „Laden (Modelle)“
+    env = netzwache.kind_env({**os.environ, "HF_HOME": str(hf_home), "HF_HUB_DISABLE_PROGRESS_BARS": "1"}, teil="Lader",
+                             freigabe="Laden (Modelle)", offline=False)
     with open(log, "a", encoding="utf-8") as f:
         f.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} Laden {repo} nach {hf_home}\n"); f.flush()
         proc = subprocess.Popen([str(python), "-c", code, repo], env=env, stdout=f, stderr=subprocess.STDOUT)

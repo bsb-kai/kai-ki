@@ -8,7 +8,7 @@ import time
 
 from PySide6.QtCore import QObject, Signal
 
-from . import modelle
+from . import modelle, netzwache
 
 ABGEBROCHEN = "abgebrochen"         # Fehlertext von `fertig`, wenn jemand „Anhalten“ gedrückt hat
 
@@ -68,7 +68,8 @@ class Lader(QObject):
             if self.halt.is_set():
                 halt.set()
             try:
-                self._laden(mid, fortschritt=fortschritt, halt=halt)
+                with netzwache.freigabe("Laden (Modelle)", "Lader"):     # 0.1.46: ausdrücklicher Vorgang → erlaubte Verbindungen
+                    self._laden(mid, fortschritt=fortschritt, halt=halt)
             except Exception as e:  # noqa: BLE001 — Fehler zeigen, nächstes Modell laden
                 fehler = ABGEBROCHEN if halt.is_set() else (str(e) or e.__class__.__name__)
             with self._sperre:

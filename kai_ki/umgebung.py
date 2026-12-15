@@ -89,7 +89,10 @@ def uv_holen(melden=print) -> Path:
     uv = uv_pfad()
     if not uv.exists():
         melden("Werkzeug uv wird geladen …")
-        d = requests.get(UV_URL, timeout=300, headers={"User-Agent": "KAI-KI"}); d.raise_for_status()
+        from . import netzwache
+        with netzwache.freigabe("Einrichten (Werkzeug uv)", "Lader"):
+            d = requests.get(UV_URL, timeout=300, headers={"User-Agent": "KAI-KI"})
+        d.raise_for_status()
         ziel = WERKZEUG / "uv"; ziel.mkdir(exist_ok=True)
         with tempfile.TemporaryFile() as tf:
             tf.write(d.content); tf.seek(0)

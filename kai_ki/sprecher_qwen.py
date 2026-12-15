@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from .einstellungen import ORDNER
+from . import netzwache
 from .umgebung import UV_ENV, SprecherFehler, antwort_lesen, ordner_bytes, saetze, uv_holen
 from .sprechtext import sprechtext
 
@@ -163,7 +164,7 @@ class QwenSprecher:
         self.name = name
         self.lock = threading.Lock()
         self.aufgewaermt = False                  # 0.1.37: schon einmal gesprochen (oder vorab aufgewärmt) seit dem Start des Dienstes
-        self.ohne_netz = True                     # 0.1.37: Modell aus der Ablage laden, ohne bei Hugging Face nachzufragen (Rückfall: mit)
+        self.ohne_netz = True                     # 0.1.37/0.1.46: Modell nur aus der Ablage, nie bei Hugging Face nachfragen (kein Rückfall)
         self.hoerer_holen = hoerer_holen          # () → Hoerer (Whisper) — für die Mitschrift der Stimmprobe
         atexit.register(self.stoppen)             # auch bei Cmd+Q / Absturz der Oberfläche nicht weiterlaufen lassen
 
@@ -183,10 +184,9 @@ class QwenSprecher:
         if alt != DIENST:
             tmp = skript.with_suffix(".tmp"); tmp.write_text(DIENST, "utf-8"); tmp.replace(skript)
         # 0.1.37: das Modell liegt schon auf dem Mac (geladen nur unter Einstellungen → Modelle) — ohne HF_HUB_OFFLINE fragt mlx-audio bei
-        # jedem Start erst bei Hugging Face nach (bei schwachem Netz Sekunden bis Minuten). Klappt der Start so nicht, einmal mit Netz.
-        env = {**os.environ, "HF_HOME": str(QWEN / "hf"), "TOKENIZERS_PARALLELISM": "false"}
-        if self.ohne_netz:
-            env["HF_HUB_OFFLINE"] = "1"
+        # jedem Start erst bei Hugging Face nach. 0.1.46: IMMER ohne Netz (alle Offline-Schalter, netzwache.OFFLINE), kein Rückfall „mit
+        # Netz“ mehr — fehlt etwas, sagt das sprecher_wahl.fehlt() vorher; startet er trotzdem nicht, kommt die Fehlermeldung.
+        env = netzwache.kind_env({**os.environ, "HF_HOME": str(QWEN / "hf"), "TOKENIZERS_PARALLELISM": "false"}, teil=f"Sprecher ({self.name})")
         log = open(LOG, "a", encoding="utf-8")
         self.aufgewaermt = False
         self.proc = subprocess.Popen([str(PYTHON), str(skript), self.modell, MODELL_ENTWURF], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -203,9 +203,6 @@ class QwenSprecher:
             stopp.set()
         if not erste or not erste.get("bereit"):
             self.stoppen()
-            if self.ohne_netz:                    # Ablage unvollständig? einmal mit Netz versuchen, danach immer mit Netz
-                self.ohne_netz = False
-                return self.starten(fortschritt)
             raise SprecherFehler(f"Sprecher {self.name} startet nicht: " + ((erste or {}).get("fehler") or _log_ende(600)))
         try:                                      # auch was der Dienst eben selbst geladen hat, muss stimmen
             gewichte_pruefen(QWEN / "hf", self.modell)
