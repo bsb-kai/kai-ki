@@ -32,13 +32,18 @@ jobs:
           grep -q "Update-Prüfung: ok" update.log
           VERSION=$(python -c "import kai_ki; print(kai_ki.__version__)")
           ditto -c -k --keepParent "dist/KAI KI.app" "KAI-KI-macOS-${VERSION}.zip"
+          # DMG zum Hineinziehen wie bei Protokoll KI (Peter 19.12.); die Update-Suche in der App nimmt weiter das ZIP
+          mkdir dmg && cp -R "dist/KAI KI.app" dmg/ && ln -s /Applications dmg/Programme
+          hdiutil create -volname "KAI KI" -srcfolder dmg -ov -format UDZO "KAI-KI-macOS-${VERSION}.dmg"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: KAI-KI-macOS-*.zip
+          files: |
+            KAI-KI-macOS-*.zip
+            KAI-KI-macOS-*.dmg
           body: |
             KAI KI ${{ env.VERSION }} für Mac (Apple Silicon M1–M4).
-            Entpacken, „KAI KI“ in den Ordner Programme ziehen, beim ersten Öffnen Rechtsklick → Öffnen (die App ist nicht bei Apple signiert).
+            DMG öffnen und „KAI KI“ in „Programme“ ziehen (oder ZIP entpacken), beim ersten Öffnen Rechtsklick → Öffnen (die App ist nicht bei Apple signiert).
             Nachtrainieren: in der App im Reiter „Training“ (Einrichten, Aus KAI holen, Training starten) — ohne Terminal.
