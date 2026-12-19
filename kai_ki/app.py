@@ -14,7 +14,7 @@ from .arbeiter import Arbeiter
 from .aussehen import MODI, anwenden as aussehen_anwenden, primaer, symbol, ton
 from .aktivitaet import Protokoll
 from .aktivitaetfenster import AktivitaetFenster
-from .aufraeumfenster import AufraeumFenster
+from .versionfenster import VersionGruppe
 from .chatfenster import ChatFenster
 from .trainingfenster import TrainingFenster
 from .einstellungen import MODELLE, VORGABE_MODELL, bezeichnung, laden, modelle_verfuegbar, speichern, verbindungen
@@ -458,6 +458,7 @@ class Fenster(QMainWindow):
                 autostart.nachziehen()              # 0.1.38: App verschoben → Pfad im LaunchAgent berichtigen
             except OSError:
                 pass
+        self.version_karte = VersionGruppe(); v_allg.addWidget(self.version_karte)     # 0.1.48: „Nach neuer Version suchen“
         self.autostart = AutostartGruppe(); v_allg.addWidget(self.autostart)
         self.stimme = StimmeGruppe(self); v_allg.addWidget(self.stimme)
         gm = QGroupBox("Modelle auf diesem Mac"); vm = QVBoxLayout(gm)
@@ -468,7 +469,7 @@ class Fenster(QMainWindow):
         v_allg.addStretch()
         self.lader.fertig.connect(self.geladen)
 
-        # Seiten (0.1.27, Klick-Dummy): Chat · Aktivität · Training · Aufräumen, ganz unten Einstellungen
+        # Seiten (0.1.27, Klick-Dummy; Aufräumen ab 0.1.48 entfernt): Chat · Aktivität · Training, ganz unten Einstellungen
         reiter = Hauptbereich(__version__); self.reiter = reiter
         self.chat = ChatFenster(self.chat_engine, self.hoerer_holen, self.sprecher_holen, self.cfg, speichern,
                                 modelle_info=self.chat_modelle, protokoll=self.protokoll)
@@ -495,7 +496,7 @@ class Fenster(QMainWindow):
         self.chat_mikro_schalter = Schalter("Mikrofon im Chat"); self.chat_mikro_schalter.setChecked(self.chat.mikro_an())
         self.chat_mikro_schalter.toggled.connect(lambda an: self.chat_schalter("chat_mikro", an))
         r_chat.addWidget(QLabel("Mikrofon"), 4, 0)
-        r_chat.addWidget(zeile_mit(self.chat_mikro_schalter, leise("Frage sprechen, erkannt wird auf diesem Mac"), dehnen=1), 4, 1)
+        r_chat.addWidget(zeile_mit(self.chat_mikro_schalter, leise("Zwei Knöpfe im Chat: 🎤 schnell (Diktat von macOS) und 🎤 mit Wellen genau (Whisper auf diesem Mac)"), dehnen=1), 4, 1)
         v_chat.addWidget(g_chat); v_chat.addStretch()
 
         # ----- Reiter Heimnetz -----
@@ -534,11 +535,12 @@ class Fenster(QMainWindow):
         # „Training“ (Weg 3, Peter 2026-11-18: Training-Zip in die App, gut für Laien): einrichten, Daten aus KAI holen, trainieren
         self.training = TrainingFenster(self.cfg, self.laeuft, self.anhalten, self.modell_verwenden)
         reiter.addTab(seite("Training", "Das Modell mit Beispielen aus KAI nachtrainieren — auf diesem Mac.", self.training), "Training", "training")
-        # „Aufräumen“ (Peter 2026-11-22: „räum die Dokumente auf“): Ordner auf diesem Mac sortieren — erst Vorschlag, dann ausführen
-        self.aufraeumen = AufraeumFenster(self.engine_bereit)
-        s_aufr = seite("Aufräumen", self.aufraeumen.untertitel(), self.aufraeumen, rollen=False, breite=1400)   # jeder Schritt scrollt selbst
-        self.aufraeumen.untertitel_neu.connect(s_aufr.findChild(QLabel, "untertitel").setText)   # Untertitel je Quelle (Ordner | Postfach)
-        reiter.addTab(s_aufr, "Aufräumen", "aufraeumen")
+        # „Aufräumen“ ist ab 0.1.48 entfernt (Peter 19.12.: macht jetzt Protokoll KI beim Chef) — Reste im Schlüsselbund weg
+        try:
+            from . import postfach_reste
+            postfach_reste.entfernen()
+        except Exception:  # noqa: BLE001
+            pass
         self.einstellungen_seite = seite("Einstellungen", "Was diese App anbietet und benutzt.", self.einst_reiter, breite=1000)
         self.einstellungen_index = reiter.addTab(self.einstellungen_seite, "Einstellungen", "einstellungen", unten=True)
         self.auswahlen_fuellen()
@@ -879,13 +881,6 @@ class Fenster(QMainWindow):
             self._chat_engine = Engine(key, melden=self.bote.meldung.emit, plaetze=plaetze, port=PORT_CHAT, pid_datei=PID_CHAT)
             return self._chat_engine
 
-    def engine_bereit(self):
-        """Für „Aufräumen“: eine laufende Engine (KAI-Dienst oder Chat) oder None."""
-        for e in (self.engine, self._chat_engine):
-            if e and e.bereit():
-                return e
-        return None
-
     # ---------- Aktionen ----------
     def _verb_stand(self, label: QLabel, q: str) -> None:
         st = self.stati.get(q)
@@ -1091,6 +1086,10 @@ class Fenster(QMainWindow):
 
 
 def main():
+    if "--update-pruefen" in sys.argv:             # Bau-Prüfung (Peter 19.12.): erreicht „Nach neuer Version suchen“ GitHub in der FERTIGEN App?
+        from .aktualisieren import neueste
+        print("Update-Prüfung: ok", neueste()["version"])
+        return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationDisplayName("KAI KI")

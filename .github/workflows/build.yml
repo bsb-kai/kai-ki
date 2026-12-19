@@ -20,13 +20,16 @@ jobs:
       - name: App bauen
         run: |
           pyinstaller --noconfirm --windowed --name "KAI KI" --osx-bundle-identifier de.bsb.kai-ki \
-            --collect-all pypdfium2 --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --collect-submodules num2words \
+            --collect-all pypdfium2 --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --hidden-import AppKit --collect-submodules num2words \
             --add-data "training:training" start.py
           # Reiter „Training“ startet training/trainieren.py aus der App — fehlt es im Paket, trainiert niemand
           find "dist/KAI KI.app" -path "*training/trainieren.py" | grep -q . && find "dist/KAI KI.app" -path "*training/zusammenfuehren.py" | grep -q .
           # Mikrofon (Chat-Reiter): ohne diese Beschreibung beendet macOS die App beim ersten Zugriff; danach neu (ad hoc) signieren
           plutil -insert NSMicrophoneUsageDescription -string "KAI KI nimmt Fragen per Mikrofon auf und erkennt sie auf diesem Mac (Whisper). Nichts verlässt das Gerät." "dist/KAI KI.app/Contents/Info.plist"
           codesign --force --deep --sign - "dist/KAI KI.app"
+          # „Nach neuer Version suchen“ muss in der FERTIGEN App GitHub erreichen (Zertifikate im Paket, Peter 19.12.)
+          "dist/KAI KI.app/Contents/MacOS/KAI KI" --update-pruefen | tee update.log
+          grep -q "Update-Prüfung: ok" update.log
           VERSION=$(python -c "import kai_ki; print(kai_ki.__version__)")
           ditto -c -k --keepParent "dist/KAI KI.app" "KAI-KI-macOS-${VERSION}.zip"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"

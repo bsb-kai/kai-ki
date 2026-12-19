@@ -51,7 +51,7 @@ def test_symbole_in_beiden_modi(app):
 
 
 def test_seitenleiste_wie_reiter(app, tmp_path, monkeypatch):
-    """0.1.27 (Klick-Dummy): Chat · Aktivität · Training · Aufräumen, ganz unten Einstellungen; das Antwortmodell für KAI wirkt erst mit
+    """0.1.27 (Klick-Dummy): Chat · Aktivität · Training, ganz unten Einstellungen; das Antwortmodell für KAI wirkt erst mit
     „Speichern“; Wischen über ein Auswahlfeld ändert nichts."""
     monkeypatch.setenv("KAI_KI_ORDNER", str(tmp_path))
     from kai_ki import einstellungen, modelle
@@ -62,10 +62,10 @@ def test_seitenleiste_wie_reiter(app, tmp_path, monkeypatch):
     f = Fenster(); f.show(); app.processEvents()
     try:
         r = f.centralWidget()
-        assert [r.tabText(i) for i in range(r.count())] == ["Chat", "Aktivität", "Training", "Aufräumen", "Einstellungen"]
+        assert [r.tabText(i) for i in range(r.count())] == ["Chat", "Aktivität", "Training", "Einstellungen"]
         assert r.currentIndex() == 0
         r.setCurrentIndex(f.einstellungen_index); app.processEvents()
-        assert r.stapel.currentIndex() == 4 and r.nav_unten.currentRow() == 0 and r.nav.currentRow() == -1
+        assert r.stapel.currentIndex() == 3 and r.nav_unten.currentRow() == 0 and r.nav.currentRow() == -1
         r.setCurrentIndex(1); app.processEvents()
         assert r.stapel.currentIndex() == 1 and r.nav.currentRow() == 1 and r.nav_unten.currentRow() == -1
         # Umschalten über die Leiste speichert den Modus und färbt sofort um

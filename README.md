@@ -667,3 +667,11 @@ Python 3.11 → `chatterbox-tts==0.1.7`, danach lädt der Sprecher-Dienst das Mo
 Das dauert beim ersten Mal einige Minuten; der Stand steht in KAI in der Gerätezeile. Protokoll: `sprecher/sprecher.log`.
 Stimmproben (10–30 s echte deutsche Sprache) liegen in KAI (Einstellungen → Schnittstellen → KI → Sprechen) und reisen mit
 dem Auftrag; ohne Probe nimmt das Modell seine Standardstimme (im Deutschen evtl. mit englischem Klang).
+
+## 0.1.48 (Peter 19.12.)
+- **„Aufräumen“ entfernt** — Ordner und Postfach sortiert jetzt Protokoll KI beim Chef; KAI KI ist die Firmen-App (Lieferscheine,
+  KI-Chat, Mikrofon, Vorlesen/Vertonen). Beim ersten Start wird alles davon entfernt: die Zugangsdaten
+  der Postfächer im Schlüsselbund und der Ordner „aufraeumen“.
+- **„Nach neuer Version suchen“** unter Einstellungen → Allgemein: lädt die neue Fassung, prüft die Prüfsumme, alte App in den Papierkorb,
+  neue an dieselbe Stelle, Neustart.
+- **Zwei Mikrofone im Chat:** 🎤 schnell = Diktat von macOS, 🎤 mit Wellen = genau (Whisper auf diesem Mac).

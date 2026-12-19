@@ -189,11 +189,17 @@ class ChatFenster(QWidget):
         self.eingabe.setFrameShape(QFrame.NoFrame); self.eingabe.senden.connect(self.senden)
         self.eingabe.textChanged.connect(self.hoehe_anpassen)
         self.aufnahme_text = QLabel(""); self.aufnahme_text.hide()
-        self.mikro = rund("", "Frage sprechen (Mikrofon)"); self.mikro.setIconSize(QSize(18, 18)); self.mikro.clicked.connect(self.mikro_klick)
-        self.mikro.setVisible(self.mikro_an())          # Einstellungen → Chat → Mikrofon (0.1.35)
+        # Zwei Mikrofone nebeneinander (0.1.48, wie Protokoll KI 0.1.8, Peter 19.12.): das normale = Diktat von macOS (schnell, Text sofort
+        # im Feld), das mit Wellen = Whisper auf diesem Mac (genauer, Aufnahme → Abschrift) — keine versteckte Einstellung
+        self.diktat = rund("", "Diktieren – schnell (Diktat von macOS): antippen und sprechen, der Text erscheint sofort im Feld")
+        self.diktat.setIconSize(QSize(18, 18)); self.diktat.clicked.connect(self.diktat_klick)
+        self.mikro = rund("", "Genau diktieren (Whisper auf diesem Mac): antippen, sprechen, ■ zum Beenden – für längere oder schwierige Texte")
+        self.mikro.setIconSize(QSize(18, 18)); self.mikro.clicked.connect(self.mikro_klick)
+        self.mikro.setVisible(self.mikro_an()); self.diktat.setVisible(self.mikro_an() and self._ist_mac())   # Einstellungen → Chat → Mikrofon
         self.senden_knopf = rund("↑", "Senden"); self.senden_knopf.setObjectName("senden"); self.senden_knopf.clicked.connect(self.senden_oder_stopp)
         zeile.addWidget(self.plus, 0, Qt.AlignBottom); zeile.addWidget(self.eingabe, 1); zeile.addWidget(self.aufnahme_text, 1)
-        zeile.addWidget(self.mikro, 0, Qt.AlignBottom); zeile.addWidget(self.senden_knopf, 0, Qt.AlignBottom)
+        zeile.addWidget(self.diktat, 0, Qt.AlignBottom); zeile.addWidget(self.mikro, 0, Qt.AlignBottom)
+        zeile.addWidget(self.senden_knopf, 0, Qt.AlignBottom)
         lay.addWidget(self.feld)
         self.hinweis = QLabel(""); ton(self.hinweis, "leise"); self.hinweis.setWordWrap(True)
         lay.addWidget(self.hinweis)
@@ -224,7 +230,8 @@ class ChatFenster(QWidget):
             self.verlauf_zeigen(unten=False)
 
     def symbole_auffrischen(self):
-        self.mikro.setIcon(QIcon() if self.aufnahme else symbol("mikro", "leise", 18))
+        self.mikro.setIcon(QIcon() if self.aufnahme else symbol("mikro_genau", "leise", 18))
+        self.diktat.setIcon(symbol("mikro", "leise", 18))
         self.kai_knopf.setIcon(symbol("extern", "primaer", 14))
         self.kai_knopf.setVisible(bool(verbindungen(self.cfg)))
         # Lautsprecher für „Vorlesen“ unter den Antworten (Bild im Verlauf, in der Farbe des Modus)
@@ -345,7 +352,7 @@ class ChatFenster(QWidget):
         self.anhang = None; self.eingabe.clear(); self.hinweis.setText("")
         self.laeuft, self.weiter = True, True
         self.senden_knopf.setText("■"); self.senden_knopf.setToolTip("Antwort stoppen"); self.senden_knopf.setEnabled(True)
-        self.plus.setEnabled(False); self.mikro.setEnabled(False)
+        self.plus.setEnabled(False); self.mikro.setEnabled(False); self.diktat.setEnabled(False)
         self.zeigen_laufend("")
         self._nr += 1; self._schluessel = f"mac:{self._nr}"; self._beginn = time.time(); self._modell = getattr(engine, "modell_key", None)
         self._modell_name = str(getattr(engine, "modell_name", "") or "").replace(" (empfohlen)", "") or None
@@ -414,7 +421,7 @@ class ChatFenster(QWidget):
             if erste and engine and self.gid:
                 self.titel_von_ki(engine, self.gid, self.nachrichten[0]["content"], text.strip())
         self.laeuft = False; self._tokens_zuletzt = None; self._tokens = None
-        self.senden_knopf.setText("↑"); self.senden_knopf.setToolTip("Senden"); self.plus.setEnabled(True); self.mikro.setEnabled(True)
+        self.senden_knopf.setText("↑"); self.senden_knopf.setToolTip("Senden"); self.plus.setEnabled(True); self.mikro.setEnabled(True); self.diktat.setEnabled(True)
         self.verlauf_zeigen()
         self.hoehe_anpassen(); self.eingabe.setFocus()
 
@@ -449,7 +456,7 @@ class ChatFenster(QWidget):
         """Nach dem Umschalten unter Einstellungen → Chat: Mikrofon-Knopf und „Vorlesen“ unter den Antworten."""
         if not self.mikro_an() and self.aufnahme:
             self.aufnahme_beenden()
-        self.mikro.setVisible(self.mikro_an())
+        self.mikro.setVisible(self.mikro_an()); self.diktat.setVisible(self.mikro_an() and self._ist_mac())
         if not self.vorlesen_an():
             self.vorlesen_anhalten(neu_zeigen=False)
         if not self.laeuft:
@@ -547,6 +554,27 @@ class ChatFenster(QWidget):
             self.verlauf_zeigen(unten=False)
 
     # ---------- Mikrofon ----------
+    @staticmethod
+    def _ist_mac() -> bool:
+        import sys
+        return sys.platform == "darwin"
+
+    def diktat_klick(self):
+        """Diktat von macOS im Eingabefeld (0.1.48). Geht es nicht, sagt der Hinweis, wie man es einschaltet."""
+        if self.aufnahme:
+            self.aufnahme_beenden()
+        self.eingabe.setFocus()
+        try:
+            from AppKit import NSApplication
+            ok = NSApplication.sharedApplication().sendAction_to_from_("startDictation:", None, None)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if ok:
+            self.hinweis.setText("Sprich jetzt – der Text erscheint im Feld. Fertig: 🎤-Taste (F5) noch einmal drücken oder ins Feld klicken.")
+        else:
+            self.hinweis.setText("Diktat von macOS ist aus – Systemeinstellungen → Tastatur → Diktat einschalten. Oder das Mikrofon mit "
+                                 "den Wellen nehmen (Whisper).")
+
     def mikro_klick(self):
         if self.aufnahme:
             self.aufnahme_beenden()
@@ -594,7 +622,8 @@ class ChatFenster(QWidget):
         except Exception:  # noqa: BLE001
             pass
         quelle.stop(); self.uhr.stop(); self.aufnahme = None
-        self.mikro.setText(""); self.mikro.setIcon(symbol("mikro", "leise", 18)); self.mikro.setObjectName(""); self.mikro.setToolTip("Frage sprechen (Mikrofon)"); self.stil(False)
+        self.mikro.setText(""); self.mikro.setIcon(symbol("mikro_genau", "leise", 18)); self.mikro.setObjectName("")
+        self.mikro.setToolTip("Genau diktieren (Whisper auf diesem Mac): antippen, sprechen, ■ zum Beenden – für längere oder schwierige Texte"); self.stil(False)
         from PySide6.QtMultimedia import QAudioFormat
         gleit = fmt.sampleFormat() == QAudioFormat.SampleFormat.Float
         wav = wav_aus_pcm(bytes(daten), fmt.sampleRate(), fmt.channelCount(), gleit)

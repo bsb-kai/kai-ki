@@ -40,6 +40,7 @@ SYMBOLE = {
     "mond": '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     "system": '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 4v13"/><path d="M8 21h8"/>',
     "mikro": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    "mikro_genau": '<rect x="6" y="3" width="6" height="11" rx="3"/><path d="M2 11a7 7 0 0 0 14 0M9 18v3M19 5v8M22 7v4"/>',
     "lautsprecher": '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
     "neu": '<path d="M12 5v14M5 12h14"/>',
     "suche": '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
