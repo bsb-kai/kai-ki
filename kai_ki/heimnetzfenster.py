@@ -37,6 +37,18 @@ class BenutzerDialog(karten.Dialog):
         self.accept()
 
 
+ADRESSE_LAENGE = 40      # so viele Zeichen passen auch im schmalsten Fenster in eine Zeile (eine Adresse lässt sich nicht umbrechen)
+
+
+def adressen_kurz(adressen: list[str]) -> list[str]:
+    """Ein sehr langer Rechnername machte die Seite breiter als das Fenster. Dann steht die kurze Adresse mit Zahlen vorn, der lange
+    Name dahinter mit „…“ in der Mitte (ganz im Hinweistext beim Darüberfahren)."""
+    lang = [a for a in adressen if len(a) > ADRESSE_LAENGE]
+    kurz = [a for a in adressen if len(a) <= ADRESSE_LAENGE]
+    n = ADRESSE_LAENGE // 2 - 1
+    return kurz + [a[:n] + "…" + a[-n:] for a in lang]
+
+
 class HeimnetzSeite(QWidget):
     def __init__(self, dienst: "heimnetz.HeimnetzDienst", cfg: dict, speichern, geaendert=lambda: None):
         super().__init__()
@@ -91,7 +103,10 @@ class HeimnetzSeite(QWidget):
     def zeichnen(self) -> None:
         e = self.e
         adr = self.dienst.adressen()
+        voll = " oder ".join(adr)
+        adr = adressen_kurz(adr)
         self.adresse.setText(adr[0] if adr else ""); self.adresse_ip.setText("oder " + " oder ".join(adr[1:])); self.adresse_ip.setVisible(len(adr) > 1)
+        self.adresse.setToolTip(voll); self.adresse_ip.setToolTip(voll)
         if not self.port.hasFocus():
             self.port.setText(str(e["port"]))
         for art, r in self.anmeldung.items():

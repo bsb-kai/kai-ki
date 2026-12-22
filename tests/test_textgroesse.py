@@ -21,8 +21,11 @@ def abgeschnitten(f, app):
     return raus
 
 
-@pytest.mark.parametrize("breite", [760, 900, 1100, 1300])
-def test_kein_text_abgeschnitten(tmp_path, monkeypatch, breite):
+@pytest.mark.parametrize("breite, rechner", [(760, None), (900, None), (1100, None), (1300, None), (760, "ein-sehr-langer-rechnername-mit-vielen-teilen-0123456789ab-cdef")])
+def test_kein_text_abgeschnitten(tmp_path, monkeypatch, breite, rechner):
+    if rechner:                                             # Mac mit langem Namen (22.12.: Bau auf einem anderen Mac scheiterte daran)
+        from kai_ki import heimnetz
+        monkeypatch.setattr(heimnetz, "rechnername", lambda: rechner + ".local")
     monkeypatch.setenv("KAI_KI_ORDNER", str(tmp_path))
     from kai_ki import einstellungen
     monkeypatch.setattr(einstellungen, "ORDNER", tmp_path)
@@ -50,3 +53,11 @@ def test_kein_text_abgeschnitten(tmp_path, monkeypatch, breite):
         if s.widget().minimumSizeHint().width() > s.viewport().width() + 2: fehler[name + " breit"] = s.widget().minimumSizeHint().width()
     f.tray.hide(); f.hide(); f.deleteLater(); app.processEvents()
     assert not fehler, fehler
+
+
+def test_adressen_kurz():
+    from kai_ki.heimnetzfenster import adressen_kurz
+    assert adressen_kurz(["http://Mac.local:8080", "http://192.168.1.5:8080"]) == ["http://Mac.local:8080", "http://192.168.1.5:8080"]
+    a = adressen_kurz(["http://" + "x" * 60 + ".local:8080", "http://192.168.1.5:8080"])
+    assert a[0] == "http://192.168.1.5:8080" and len(a[1]) < 41 and a[1].endswith(".local:8080")
+    assert adressen_kurz([]) == []
