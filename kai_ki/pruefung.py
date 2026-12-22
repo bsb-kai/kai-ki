@@ -5,87 +5,21 @@ signiert — sicher heißt hier: feste Quelle (Hugging-Face-Ablage + Revision = 
 Mal 30 GB gelesen werden) und startet ein Modell mit abweichender Datei NICHT. Ebenso das Rechenprogramm (llama.cpp, feste Ausgabe mit
 SHA-256 aus der GitHub-API, assets[].digest, selbst nachgerechnet) und die Gewichte von Stimme und Mikrofon (mlx-community).
 
-Neues Modell eintragen: Werte NICHT abschreiben, sondern abrufen (Revision = `sha`, je Datei `lfs.sha256` + `size`) — Bildteil (mmproj)
-und bei geteilten Dateien ALLE Teile (-00001-of-0000n …)."""
+Ab 0.1.50 stehen Quellen und Prüfsummen in modelle.json (katalog.py)."""
 import hashlib
 import json
-import os
 import threading
 import time
 from pathlib import Path
 
-from . import ausgabe, einstellungen
+from . import ausgabe, einstellungen, katalog
 
-# ---------- feste Quellen der Antwort-Modelle (Stand 2026-12-09) ----------
-# Je Modell: Ablage, Revision und je Datei (SHA-256, Bytes). Reihenfolge: Modelldatei(en) zuerst, Bildteil (mmproj-…) zuletzt.
-QUELLEN = {
-    "qwen35-9b": {"repo": "unsloth/Qwen3.5-9B-GGUF", "revision": "3885219b6810b007914f3a7950a8d1b469d598a5", "bild_alt": {"mmproj-BF16.gguf": ("853698ce7aa6c7ba732478bad280240969ddf7b0fcbf93900046f63903a83383", 921705024)}, "dateien": {
-        "Qwen3.5-9B-Q4_K_M.gguf": ("03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", 5680522464),
-        "mmproj-F16.gguf": ("f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f", 918166080),
-    }},
-    "qwen3vl-8b": {"repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF", "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96", "dateien": {
-        "Qwen3VL-8B-Instruct-Q4_K_M.gguf": ("67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2", 5027784800),
-        "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf": ("c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd", 752289728),
-    }},
-    "qwen3vl-8b-q8": {"repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF", "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96", "dateien": {
-        "Qwen3VL-8B-Instruct-Q8_0.gguf": ("0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0", 8709519456),
-        "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf": ("c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd", 752289728),
-    }},
-    "qwen25vl-7b": {"repo": "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF", "revision": "508edd0afaa66bb9e9f40587acc2184f02daf1f6", "dateien": {
-        "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf": ("9258bf05b12686d097ff3b6b18d968ab393649780aa2b3cd67fec43d50554392", 4683072032),
-        "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf": ("2ddb555391bae966e412deab9e07b58afa18bcc06930ba0f1c78a3695ab9e506", 853119712),
-    }},
-    "qwen25vl-3b": {"repo": "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF", "revision": "5037fcf163dd95d1e41d1974465f0898ed108ca2", "dateien": {
-        "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf": ("d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12", 1929901056),
-        "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf": ("980c9b2f78c04e6cff93d277ada09e768394f112d75db3b4e9dea8a69f9fb904", 844757728),
-    }},
-    "qwen35-27b": {"repo": "unsloth/Qwen3.5-27B-GGUF", "revision": "3221f178a6b842d04f1fb42f1c413534adcc0a6a", "bild_alt": {"mmproj-BF16.gguf": ("29fe388bf3a45b981b2b38b966834f90cbabf998158d75ff1dd1b70a9f5f121c", 931145984)}, "dateien": {
-        "Qwen3.5-27B-Q4_K_M.gguf": ("84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806", 16740812704),
-        "mmproj-F16.gguf": ("458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217", 927607040),
-    }},
-    "qwen35-27b-q8": {"repo": "unsloth/Qwen3.5-27B-GGUF", "revision": "3221f178a6b842d04f1fb42f1c413534adcc0a6a", "bild_alt": {"mmproj-BF16.gguf": ("29fe388bf3a45b981b2b38b966834f90cbabf998158d75ff1dd1b70a9f5f121c", 931145984)}, "dateien": {
-        "Qwen3.5-27B-Q8_0.gguf": ("6b0a101b0a86697fe11eabcc1a7db72699a9f3d4b18b6a1ac75ea3fb2c26c450", 28595763104),
-        "mmproj-F16.gguf": ("458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217", 927607040),
-    }},
-    "qwen35-35b-a3b": {"repo": "unsloth/Qwen3.5-35B-A3B-GGUF", "revision": "bc014a17be43adabd7066b7a86075ff935c6a4e2", "bild_alt": {"mmproj-BF16.gguf": ("abe81a7212be307a7723ab47a51a87e5c46d0622273ccb04a6a6feba18b21d63", 902822592)}, "dateien": {
-        "Qwen3.5-35B-A3B-Q4_K_M.gguf": ("3b46d1066bc91cc2d613e3bc22ce691dd77e6f0d33c9060690d24ce6de494375", 22016023168),
-        "mmproj-F16.gguf": ("a516ab92e8240da4734d68352bdfba84c16e830ee40010b8fac80d69c77272ff", 899283648),
-    }},
-    "qwen4-35b-a3b": {"repo": "ggml-org/Qwen4-35B-A3B-GGUF", "revision": "a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11", "dateien": {
-        "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf": ("3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c", 10948032),
-        "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf": ("5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634", 27989660224),
-        "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf": ("70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7", 4897230240),
-        "mmproj-Qwen4-35B-A3B-Q8_0.gguf": ("a9a7a9f782a7865bf7df063814d0c7914d4c726979c397f9bcad7bd8a79cc491", 614194208),
-    }},
-    "gemma4-31b": {"repo": "ggml-org/gemma-4-31B-it-GGUF", "revision": "f39d380138390ea246513ff0f087352f3cfc3a1b", "dateien": {
-        "gemma-4-31B-it-Q4_0.gguf": ("031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834", 17992313088),
-        "mmproj-gemma-4-31B-it-Q8_0.gguf": ("8872f1dd7ba6a750a039c04b45812511f4ecf004e229420cea58c8049a970fb6", 809541728),
-    }},
-    "qwen38-27b": {"repo": "ggml-org/Qwen3.8-27B-GGUF", "revision": "04022f64f79dd60cc01a1916a0021683f6bf5a06", "dateien": {
-        "Qwen3.8-27B-Q4_K_M.gguf": ("53c76c79094c8f908c185c12a7b341454be014f18bf43f140c4589890657c8cb", 19403678976),
-        "mmproj-Qwen3.8-27B-Q8_0.gguf": ("2e968a6af97ce35d8971890b257b9b7edabf20ad91450501fa53162a19ee33eb", 629247008),
-    }},
-}
-
-# ---------- Stimme und Mikrofon (mlx-community, Hugging-Face-Zwischenspeicher der jeweiligen Python-Umgebung) ----------
-# Geprüft werden die Gewichte (LFS-Dateien); kleine Text-Dateien (config.json …) enthalten keinen ausführbaren Inhalt.
-SPRACH_QUELLEN = {
-    "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16": {"revision": "a6eb4f68e4b056f1215157bb696209bc82a6db48", "dateien": {
-        "model.safetensors": ("81fb76175ff74e69be25fef2cc3e54f016df3034f1514c8e1c89da06a3510cff", 3857414009),
-        "speech_tokenizer/model.safetensors": ("836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258", 682293092),
-    }},
-    "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16": {"revision": "7d3824abff87e49756bb0f83fb5411de75d160c4", "dateien": {
-        "model.safetensors": ("96ae28bec2205ec0b5e0c750bea2b8a5deac4f14d33a8a25a5f753299486b70e", 3833402589),
-        "speech_tokenizer/model.safetensors": ("836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258", 682293092),
-    }},
-    "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit": {"revision": "50f45ef0047cde7e84c2ef04326acb8ada2436a7", "dateien": {
-        "model.safetensors": ("9488e7005cc0cf44f8804eb543668d0763bb1c649ce6f1eddc663519524b3182", 1304461214),
-        "speech_tokenizer/model.safetensors": ("836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258", 682293092),
-    }},
-    "mlx-community/whisper-large-v3-turbo": {"revision": "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb", "dateien": {
-        "weights.safetensors": ("951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6", 1613977612),
-    }},
-}
+# ---------- feste Quellen (Ablage, Revision, je Datei SHA-256 und Bytes) ----------
+# Aus modelle.json (katalog.py: eingebaut bzw. zuletzt geholt, streng geprüft). QUELLEN: Antwortmodelle je Kennung, Modelldatei(en)
+# zuerst, Bildteil (mmproj-…) zuletzt. SPRACH_QUELLEN: Stimme und Mikrofon je Ablage — geprüft werden die Gewichte (LFS-Dateien);
+# kleine Text-Dateien (config.json …) enthalten keinen ausführbaren Inhalt.
+QUELLEN = katalog.QUELLEN
+SPRACH_QUELLEN = katalog.SPRACH_QUELLEN
 
 # ---------- vorgemerkt: Qwen4 35B-A3B als MLX-Fassung (Peter 2026-12-09, Vergleich mit llama.cpp) ----------
 # NOCH NICHT in der Modellliste: die Fassung wurde mit dem unveröffentlichten Zweig von mlx-lm (PR 2141, offen) erzeugt; mlx-vlm 0.8.4
@@ -298,7 +232,7 @@ def modell_pruefen(key: str, ordner: Path, fortschritt=lambda text, prozent: Non
     for datei, (sha, groesse) in gilt.items():
         p = finden(key, datei, ordner)
         if p is None:
-            raise PruefFehler(f"{datei} fehlt — Modell unter Einstellungen → Modelle laden")
+            raise PruefFehler(f"{datei} fehlt — unter Einstellungen → Modell laden")
         datei_pruefen(p, sha, groesse, datei,
                       lambda n, f=fertig: fortschritt(f"Prüfe Modelldateien (SHA-256) … {min(99, int((f + n) * 100 / gesamt))} %", None))
         fertig += groesse
@@ -317,6 +251,18 @@ def hub_snapshot(hf_home: Path, repo: str) -> Path | None:
         return None
     s = d / "snapshots" / rev
     return s if s.is_dir() else None
+
+
+def hub_vollstaendig(hf_home: Path, repo: str) -> bool:
+    """Liegen alle hinterlegten Gewichte in voller Größe im Zwischenspeicher? (schnell, ohne Prüfsumme) Ein abgebrochener Download
+    zählt nicht — der Stand (refs/main) wird erst am Ende geschrieben."""
+    q, snap = SPRACH_QUELLEN.get(repo), hub_snapshot(hf_home, repo)
+    if not q or snap is None:
+        return False
+    try:
+        return all((snap / d).stat().st_size == b for d, (_s, b) in q["dateien"].items())
+    except OSError:
+        return False
 
 
 def hub_pruefen(hf_home: Path, repo: str) -> None:

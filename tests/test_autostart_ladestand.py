@@ -31,7 +31,7 @@ def test_fremder_download_zaehlt_nicht(ordner):
     _datei(ordner / "unsloth_Qwen3.5-9B-GGUF_mmproj-F16.gguf", 900_000_000)
     eigen = modell_bytes("qwen35-9b")
     assert eigen == 6_600_000_000
-    # gleichzeitig lädt unter „Modelle auf diesem Mac“ das 27B Q8 in denselben Ordner
+    # gleichzeitig lädt unter „Modell“ das 27B Q8 in denselben Ordner
     _datei(ordner / "unsloth_Qwen3.5-27B-GGUF_Qwen3.5-27B-Q8_0.gguf.downloadInProgress", 27_500_000_000)
     _datei(ordner / "unsloth_Qwen3.5-27B-GGUF_mmproj-F16.gguf", 1_000_000_000)
     # auch eine andere Stufe desselben Modells zählt nicht
@@ -99,12 +99,9 @@ def test_schalter_in_allgemein(tmp_path, monkeypatch):
     monkeypatch.setenv("KAI_KI_HEIM", str(tmp_path))
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
-    from kai_ki.app import AutostartGruppe
     from kai_ki import autostart
-    g = AutostartGruppe()
-    assert not g.schalter.isChecked() and "Aus" in g.text.text()
-    assert "Automatisch anmelden" in g.hinweis.text() and "Nach Stromausfall automatisch starten" in g.hinweis.text()
-    g.schalter.setChecked(True)
-    assert autostart.ist_an() and "An" in g.text.text()
-    g.schalter.setChecked(False)
-    assert not autostart.ist_an()
+    from kai_ki.kaiseite import AllgemeinSeite
+    s = AllgemeinSeite()
+    assert not s.autostart.isChecked()
+    s.autostart.click(); assert autostart.ist_an()
+    s.autostart.click(); assert not autostart.ist_an()

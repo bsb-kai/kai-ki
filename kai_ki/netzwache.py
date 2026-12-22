@@ -4,8 +4,10 @@ Zwei Teile:
 1. **Kein stilles Nachfragen:** die Sprach-, Stimm- und Modellbibliotheken (huggingface_hub, mlx-lm, mlx-whisper, mlx-audio,
    transformers) fragen beim Start eines Modells bei Hugging Face nach neueren Fassungen, auch wenn das Modell schon auf dem Mac liegt.
    `OFFLINE` schaltet das ab — für die App selbst und jeden Hilfsprozess, der ein Modell lädt oder startet (`kind_env(offline=True)`).
-   Ausnahme: der ausdrückliche Ladevorgang unter Einstellungen → „Modelle auf diesem Mac“ (und der Vorab-Download im Training) — der
+   Ausnahme: der ausdrückliche Ladevorgang unter Einstellungen → Modell (und der Vorab-Download im Training) — der
    holt die Dateien und läuft deshalb mit Netz (`kind_env(offline=False, freigabe=…)`).
+   Ebenfalls ausdrücklich erlaubt: die Modellliste (`modelle.json` aus dem öffentlichen Repository der App, katalog.py) — sie wird beim
+   Start und beim Öffnen von Einstellungen → Modell geholt, es wird nichts mitgeschickt.
 2. **Protokoll:** der Netz-Haken (netzhaken.py) schreibt jede ausgehende Verbindung der App und ihrer Python-Hilfsprozesse nach
    `verbindungen/verbindungen.jsonl` (gemeinsam, je Ziel/Teil gesammelt, ab 5 MB rotiert, Einträge älter als 30 Tage fallen beim
    Start weg). `eintraege()` liest es für die Aktivität, `zusammenfassung()` für das Lebenszeichen an KAI (`info.verbindungen`).
@@ -56,7 +58,7 @@ def freigabe(grund: str, teil: str | None = None):
 
 
 def kai_hosts(verbindungen: list) -> list[str]:
-    """Rechnernamen der gekoppelten KAI-Adressen (Produktion, Test): „https://kai-bsb.de/test“ → „kai-bsb.de“."""
+    """Rechnernamen der gekoppelten KAI-Adressen (Produktion, Test): „https://kai.beispiel.de/test“ → „kai.beispiel.de“."""
     raus = []
     for v in verbindungen or []:
         url = v.get("kai_url") if isinstance(v, dict) else v

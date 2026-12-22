@@ -6,7 +6,8 @@
   eigener LaunchAgent, eigene Anschlüsse für llama-server und Heimnetz. Nichts aus dem Partner-Betrieb landet im Ordner der Firmen-App.
   GEMEINSAM sind nur die großen, unveränderlichen Dateien: Antwort-Modelle (geprüft per SHA-256, pruefung.py), llama.cpp und die
   Gewichte von Whisper/Qwen3-TTS — beide Apps sehen denselben Ordner, geladen wird nur, was fehlt, nie zwei Kopien (Sperrdatei in
-  sperre.py). Training ist in der Partner-Ausgabe ausgeblendet, das eigene Modell der Firmen-App wird dort nie angeboten.
+  sperre.py). Ab 0.1.50 sind beide Apps gleich bedienbar (Reiter, Schalter, Texte, Vorgaben); Unterschiede nur Name/Farbe, eigene
+  Ordner/Kopplungen/Anschlüsse und das fehlende Training. Training ist in der Partner-Ausgabe ausgeblendet, das eigene Modell der Firmen-App wird dort nie angeboten.
 
 Gewählt wird über die Datei `ausgabe.txt` neben diesem Modul (der Bau legt sie ins Bündel) oder — für Tests und Starten aus der Quelle —
 über die Umgebung `KAI_KI_AUSGABE`. Ohne beides: „bsb“."""
@@ -24,8 +25,6 @@ AUSGABEN = {
         "datei": "KAI-KI-macOS-",                 # Name der Dateien im Release (Update holt nur die eigenen)
         "update_endung": ".zip",
         "farbe": "#1F6E5C",                       # Symbol der App
-        "plaetze_max": None,                      # Fragen gleichzeitig: nach Arbeitsspeicher (engine.parallel_plaetze)
-        "vorlesen_vorgabe": True,                 # Vorlesen/Vertonen, solange nichts gewählt ist
         "training": True,
         "partner": False,
     },
@@ -40,10 +39,7 @@ AUSGABEN = {
         # Inhalt ist ein ganz normales ZIP (ditto), nur die Endung ist anders.
         "update_endung": ".partner-zip",
         "farbe": "#8A3FA0",
-        # Rücksicht auf die Firmen-App auf demselben Mac: höchstens zwei Fragen gleichzeitig, kein zweites Antwortmodell für den Chat,
-        # Stimme standardmäßig aus, kein Training (Daten der Partner gehören nie in ein Training)
-        "plaetze_max": 2,
-        "vorlesen_vorgabe": False,
+        # Kein Training: Daten der Partner gehören nie in ein Modell. Sonst ist die App ab 0.1.50 in allem gleich wie die Firmen-App.
         "training": False,
         "partner": True,
     },
@@ -75,7 +71,6 @@ A = AUSGABEN[KEY]
 NAME = A["name"]
 KENNUNG = A["kennung"]
 PARTNER = A["partner"]
-VORLESEN_VORGABE = A["vorlesen_vorgabe"]
 TRAINING = A["training"]
 
 _SUPPORT = Path.home() / "Library" / "Application Support"

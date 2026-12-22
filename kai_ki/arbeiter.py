@@ -3,25 +3,20 @@ Vier Auftragsarten: „lesen“ (Seite → JSON, Bildmodell), „chat“ (Gespr�
 zurückgemeldet), „hoeren“ (Mikrofon → Text) und „sprechen“ (Text → Tonspur). Gesprochen wird ab 0.1.34 immer mit der festen Stimme
 (Männerstimme · Qwen3-TTS, sprecher_wahl.py) — Sprecher/Stimme/Stimmprobe aus dem Auftrag werden nicht benutzt, das steht in der Aktivität.
 
-Ab 0.1.35 (Klick-Dummy „KAI KI“ Version 8, Einstellungen → KAI → „Was dieser Mac für KAI macht“): je Aufgabe ein Schalter (gilt für
-alle Verbindungen gemeinsam). Abgeholt werden nur die eingeschalteten Arten; sind alle aus, holt der Ablauf nichts mehr, meldet sich aber
-weiter bei KAI (`hallo` mit `aufgaben` und `stimme_an`, damit KAI sagen kann, dass gerade kein KI-Gerät eine Aufgabe übernimmt).
-Sprechaufträge tragen `zweck`: 'vorlesen' (KI-Chat) geht nur mit „Stimme geladen halten“ an — sonst sofort zurück „Die Stimme ist auf dem
-KI-Gerät ausgeschaltet.“; 'vertonen' (Hörprobe, Erklärvideos; fehlt der Zweck, gilt er) läuft immer.
+Je Aufgabe ein Schalter (Einstellungen → KAI → „Dieser Mac macht für KAI“, gilt für alle Verbindungen gemeinsam): „lesen“, „chat“,
+„hoeren“ und beim Sprechen je Zweck „vorlesen“ (KI-Chat) bzw. „vertonen“ (Hörprobe, Erklärvideos; fehlt der Zweck, gilt er). Abgeholt
+wird nur, was an ist; sind alle aus, holt der Ablauf nichts, meldet sich aber weiter bei KAI (`hallo` mit `aufgaben` und `stimme_an`,
+damit KAI sagen kann, dass gerade kein KI-Gerät eine Aufgabe übernimmt). Kommt trotzdem ein Auftrag mit ausgeschaltetem Zweck (älteres
+KAI ohne `zwecke`), geht sofort eine Meldung zurück. KAI liest Antworten satzweise vor; nach einem Stück meldet sich der Ablauf nur
+dann neu, wenn er dazwischen „lädt“ gemeldet hat. Je Sprechauftrag stehen Zweck und ggf. die Ladezeit der Stimme in der Aktivität.
 
-Ab 0.1.36: KAI liest Antworten SATZWEISE vor (je Antwort mehrere kleine Sprechaufträge, Vorlesen vor Vertonen). Beim Abholen schickt der
-Ablauf `zwecke` mit (Vorlesen nur, wenn „Stimme geladen halten“ an ist) — so geht ein Vorlese-Stück nie an einen Mac, auf dem die Stimme
-aus ist, solange ein anderer sie geladen hat. Nach einem Stück meldet er sich nur dann neu bei KAI, wenn er dazwischen „lädt“ gemeldet hat
-(kein zusätzlicher Aufruf je Satz).
-
-Ab 0.1.37: getrennte Schalter „Vorlesen“ und „Vertonen“ (`aufgaben.vorlesen`/`.vertonen`). Kommt trotzdem ein Auftrag mit einem
-ausgeschalteten Zweck (älteres KAI ohne `zwecke`), geht sofort eine Meldung zurück. Je Sprechauftrag stehen Zweck und — falls die Stimme
-erst geladen werden musste — die Ladezeit in der Aktivität.
+Leseaufträge dürfen ab 0.1.50 eine `kante` verlangen (längste Bildkante in Punkten, 1000 bis 2600, ohne Angabe 1400 wie bisher); passt
+das Bild damit nicht in den Kontext, wird es kleiner gerechnet (seite.kante_passend).
 
 Ab 0.1.40 (Peter 2026-12-09): Modell je Auftrag aus KAI. Chat- und Leseaufträge tragen `modell` (oberste Ebene, sonst `optionen_json`
 bzw. `optionen` → `modell`): null/fehlt/„standard“ = Grundeinstellung der App (der Mac bedient Produktion UND Test — ein Testmodell
-darf nie still echte Fragen beantworten, deshalb wird ggf. zurückgewechselt). Ein anderes Modell nur mit dem Schalter „Modell aus KAI
-umschalten erlauben“ (Einstellungen → KAI, Vorgabe aus) und wenn es vollständig auf dem Mac liegt — sonst geht der Auftrag mit klarem
+darf nie still echte Fragen beantworten, deshalb wird ggf. zurückgewechselt). Ein anderes Modell nur mit dem Schalter „Umschalten
+erlauben“ (Einstellungen → Modell, Vorgabe aus) und wenn es vollständig auf dem Mac liegt — sonst geht der Auftrag mit klarem
 Fehler zurück, statt mit dem falschen Modell zu rechnen. Gewechselt wird erst, wenn kein anderer Auftrag mehr rechnet (Engine.benutzen).
 Das Ergebnis trägt `modell` (id) und `rechenzeit_s`; das Lebenszeichen `modell`, `modelle` (vollständig + per Prüfsumme bestätigt) und
 `umschalten`."""
@@ -36,7 +31,7 @@ from . import engine as engine_modul
 from . import netzwache
 from .engine import Engine, antwort_ergaenzen, chat_nachrichten
 from .kai import Kai, KaiFehler
-from .seite import texterkennung, zu_png
+from .seite import MAX_KANTE, kante_aus, kante_passend, png_masse, texterkennung, zu_png
 from .sprecher_wahl import AUS_TEXT_KAI, SprecherWahl, abweichung, zweck_von
 from .hoerer import Hoerer
 
@@ -52,7 +47,7 @@ def arten_an(einstellung: dict) -> tuple:
 
 
 def zwecke_an(einstellung: dict) -> tuple:
-    """Welche Sprechaufträge dieser Mac abholt: Vertonen immer (lädt die Stimme selbst), Vorlesen nur mit „Stimme geladen halten“ an."""
+    """Welche Sprechaufträge dieser Mac abholt: je Zweck der eigene Schalter."""
     e = einstellung or {}
     a = e.get("aufgaben") or {}
     raus = []
@@ -63,7 +58,7 @@ def zwecke_an(einstellung: dict) -> tuple:
     return tuple(raus)
 
 
-NICHT_ERLAUBT = "Umschalten nicht erlaubt: auf diesem Mac ist „Modell aus KAI umschalten erlauben“ aus (Einstellungen → KAI)."
+NICHT_ERLAUBT = "Umschalten nicht erlaubt: auf diesem Mac ist „Umschalten erlauben“ aus (Einstellungen → Modell)."
 
 
 def gewuenschtes_modell(a: dict) -> str | None:
@@ -96,7 +91,7 @@ def modell_entscheiden(wunsch: str | None, standard: str, erlaubt: bool, vorhand
     if wunsch not in MODELLE:
         return None, f"Modell {wunsch} ist dieser App unbekannt (KAI KI zu alt?)."
     if not vorhanden(wunsch):
-        return None, f"Modell {MODELLE[wunsch]['name']} ({wunsch}) nicht auf diesem Mac — unter Einstellungen → Modelle laden."
+        return None, f"Modell {MODELLE[wunsch]['name']} ({wunsch}) nicht auf diesem Mac — unter Einstellungen → Modell laden."
     return wunsch, None
 
 
@@ -233,8 +228,8 @@ class Arbeiter(threading.Thread):
                 self.melden(f"Unerwarteter Fehler (Chat): {e}"); self.halt.wait(15)
 
     def sprechen(self, a: dict) -> None:
-        """Text → Tonspur. Zweck 'vorlesen' (KI-Chat) nur mit „Stimme geladen halten“ an — sonst sofort die Meldung an KAI, nichts wird
-        geladen; 'vertonen' (Hörprobe, Erklärvideos) läuft immer und lädt die Stimme bei Bedarf (der Stand geht an KAI)."""
+        """Text → Tonspur. Ist der Zweck ausgeschaltet, sofort die Meldung an KAI — nichts wird geladen; sonst lädt die Stimme bei Bedarf
+        (der Stand geht an KAI)."""
         zweck = zweck_von(a.get("zweck"))
         self.begonnen({"id": a["id"], "art": "sprechen", "text": (a.get("text") or "")[:80]})
         beginn, letzt, gemeldet = time.time(), [0.0], [False]
@@ -359,12 +354,18 @@ class Arbeiter(threading.Thread):
             seiten = a.get("seiten") or []
             if not seiten:
                 raise ValueError("Auftrag ohne Seite")
-            png = zu_png(seiten[0]["data"], seiten[0].get("mime", "image/jpeg"))
+            seite, kante = (seiten[0]["data"], seiten[0].get("mime", "image/jpeg")), kante_aus(a.get("kante"))
+            png = zu_png(*seite) if kante == MAX_KANTE else zu_png(*seite, kante)
             ocr = texterkennung(png) if a.get("ocr") else ""
+            aufgabe, antwort_tokens = aufgabe_mit_texterkennung(a["aufgabe"], ocr), int(a.get("max_tokens") or 3000)
+            if kante > MAX_KANTE:
+                passt = kante_passend(kante, png_masse(png), aufgabe, antwort_tokens, engine_modul.KONTEXT_JE_PLATZ)
+                if passt < kante:
+                    self.melden(f"Leseauftrag {a['id']}: Bild mit {passt} statt {kante} Punkten — sonst passt es nicht in den Kontext.")
+                    png = zu_png(*seite, passt)
             with self._mit_modell(ziel) as wechsel_s:
                 t0 = time.time()
-                text, ein, aus = self.engine.fragen(png, aufgabe_mit_texterkennung(a["aufgabe"], ocr), int(a.get("max_tokens") or 3000),
-                                                    zaehler=zaehler)
+                text, ein, aus = self.engine.fragen(png, aufgabe, antwort_tokens, zaehler=zaehler)
                 rechen = round(time.time() - t0, 1)
             text = antwort_ergaenzen(text, ocr)
             dauer = int((time.time() - beginn) * 1000)

@@ -36,12 +36,12 @@ def _zeilen(p):
 # ---------- Einstufung ----------
 def test_einstufung():
     h = netzhaken.laden()
-    kai = frozenset({"kai-bsb.de"})
-    assert h.einstufen("kai-bsb.de", "65.108.13.203", None, kai) == (True, "KAI", False)
+    kai = frozenset({"kai.beispiel.de"})
+    assert h.einstufen("kai.beispiel.de", "1.1.1.1", None, kai) == (True, "KAI", False)
     assert h.einstufen("huggingface.co", "3.163.1.1", None, kai) == (False, "", False)
     assert h.einstufen("huggingface.co", "3.163.1.1", "Laden (Modelle)", kai) == (True, "Laden (Modelle)", False)
     assert h.einstufen("192.168.1.20", "192.168.1.20", None, kai) == (True, "lokales Netz", False)
-    assert h.einstufen("10.0.8.18", "10.0.8.18", None, kai)[1] == "lokales Netz"
+    assert h.einstufen("10.1.2.18", "10.1.2.18", None, kai)[1] == "lokales Netz"
     assert h.einstufen("fe80::1", "fe80::1%en0", None, kai)[1] == "lokales Netz"
     # Loopback (eigener llama-server) und unbestimmt werden nicht protokolliert
     assert h.einstufen("127.0.0.1", "127.0.0.1", None, kai)[2] is True
@@ -49,24 +49,24 @@ def test_einstufung():
     assert h.einstufen("localhost", "", None, kai)[2] is True
     assert h.einstufen("::ffff:127.0.0.1", "::ffff:127.0.0.1", None, kai)[2] is True
     # KAI-Name zählt vor „lokales Netz“; eine öffentliche IP ohne Namen ist nicht KAI
-    assert h.einstufen("65.108.13.203", "65.108.13.203", None, kai) == (False, "", False)
+    assert h.einstufen("1.1.1.1", "1.1.1.1", None, kai) == (False, "", False)
 
 
 def test_kai_hosts_aus_verbindungen():
-    v = [{"kai_url": "https://kai-bsb.de", "token": "x"}, {"kai_url": "https://kai-bsb.de/test", "token": "y"},
-         {"kai_url": "https://Peter.Kechel.de:8443/", "token": "z"}]
-    assert netzwache.kai_hosts(v) == ["kai-bsb.de", "peter.kechel.de"]
+    v = [{"kai_url": "https://kai.beispiel.de", "token": "x"}, {"kai_url": "https://kai.beispiel.de/test", "token": "y"},
+         {"kai_url": "https://Dev.Beispiel.de:8443/", "token": "z"}]
+    assert netzwache.kai_hosts(v) == ["kai.beispiel.de", "dev.beispiel.de"]
 
 
 # ---------- Haken: zählt, schreibt, verhindert nie ----------
 def test_haken_protokolliert_und_stuft_ein(ordner):
-    netzwache.kai_adressen_setzen([{"kai_url": "https://kai-bsb.de/test", "token": "t"}])
+    netzwache.kai_adressen_setzen([{"kai_url": "https://kai.beispiel.de/test", "token": "t"}])
     h = netzwache.haken()
     h.konfigurieren(str(netzwache.protokoll_datei()), str(netzwache.erlaubt_datei()), "App", "")
     h._kai["geprueft"] = 0.0
-    h._namen["65.108.13.203"] = "kai-bsb.de"
+    h._namen["1.1.1.1"] = "kai.beispiel.de"
     for _ in range(3):
-        h.merken(("65.108.13.203", 443), socket.AF_INET, socket.SOCK_STREAM)
+        h.merken(("1.1.1.1", 443), socket.AF_INET, socket.SOCK_STREAM)
     h.merken(("3.163.1.1", 443), socket.AF_INET, socket.SOCK_STREAM)
     with netzwache.freigabe("Laden (Modelle)", "Lader"):
         h.merken(("huggingface.co", 443), socket.AF_INET, socket.SOCK_STREAM)
@@ -75,9 +75,9 @@ def test_haken_protokolliert_und_stuft_ein(ordner):
     h.merken("/tmp/sock", socket.AF_UNIX, socket.SOCK_STREAM)                # Unix-Socket: nicht
     h.schreiben()
     z = {(d["ziel"], d["port"]): d for d in _zeilen(netzwache.protokoll_datei())}
-    assert set(z) == {("kai-bsb.de", 443), ("3.163.1.1", 443), ("huggingface.co", 443)}
-    assert z[("kai-bsb.de", 443)]["anzahl"] == 3 and z[("kai-bsb.de", 443)]["erlaubt"] and z[("kai-bsb.de", 443)]["grund"] == "KAI"
-    assert z[("kai-bsb.de", 443)]["ip"] == "65.108.13.203" and z[("kai-bsb.de", 443)]["teil"] == "App"
+    assert set(z) == {("kai.beispiel.de", 443), ("3.163.1.1", 443), ("huggingface.co", 443)}
+    assert z[("kai.beispiel.de", 443)]["anzahl"] == 3 and z[("kai.beispiel.de", 443)]["erlaubt"] and z[("kai.beispiel.de", 443)]["grund"] == "KAI"
+    assert z[("kai.beispiel.de", 443)]["ip"] == "1.1.1.1" and z[("kai.beispiel.de", 443)]["teil"] == "App"
     assert z[("3.163.1.1", 443)]["erlaubt"] is False
     assert z[("huggingface.co", 443)]["erlaubt"] and z[("huggingface.co", 443)]["teil"] == "Lader"
     # Freigabe gilt nur im eigenen Faden
@@ -131,8 +131,9 @@ def test_rotation_und_aufraeumen(ordner, monkeypatch):
 
 
 # ---------- Hilfsprozess: sitecustomize über PYTHONPATH ----------
+@pytest.mark.skipif(getattr(sys, "frozen", False), reason="braucht ein eigenes Python, nicht die gebaute App")
 def test_hilfsprozess_protokolliert_ueber_sitecustomize(ordner):
-    netzwache.kai_adressen_setzen([{"kai_url": "https://kai-bsb.de", "token": "t"}])
+    netzwache.kai_adressen_setzen([{"kai_url": "https://kai.beispiel.de", "token": "t"}])
     env = netzwache.kind_env(teil="Sprecher (Test)")
     code = ("import socket\ns=socket.socket(); s.settimeout(0.2)\n"
             "try:\n    s.connect(('192.0.2.7', 9))\nexcept OSError:\n    pass\n"
@@ -181,11 +182,11 @@ def test_hoerer_und_sprecher_starten_ohne_netz(ordner, monkeypatch):
     monkeypatch.setattr(hoerer, "HOERER", ordner / "hoerer"); (ordner / "hoerer").mkdir()
     monkeypatch.setattr(hoerer, "LOG", ordner / "hoerer" / "hoerer.log")
     monkeypatch.setattr(hoerer, "antwort_lesen", lambda s: {"bereit": True})
-    monkeypatch.setattr(hoerer, "modell_da", lambda: False)
-    with pytest.raises(hoerer.HoererFehler, match="Modelle auf diesem Mac"):
+    monkeypatch.setattr(hoerer, "modell_da", lambda repo: False)
+    with pytest.raises(hoerer.HoererFehler, match="Einstellungen → Modell"):
         hoerer.Hoerer().starten()
     assert gestartet == []                               # fehlt Whisper, startet nichts (und lädt nichts still)
-    monkeypatch.setattr(hoerer, "modell_da", lambda: True)
+    monkeypatch.setattr(hoerer, "modell_da", lambda repo: True)
     hoerer.Hoerer().starten()
     assert gestartet[-1]["HF_HUB_OFFLINE"] == "1" and gestartet[-1]["TRANSFORMERS_OFFLINE"] == "1" and gestartet[-1]["KAI_KI_TEIL"] == "Hörer"
 
@@ -222,8 +223,8 @@ def test_laden_unter_modelle_mit_netz(ordner, monkeypatch):
 def test_zusammenfassung(ordner):
     p = netzwache.protokoll_datei(); p.parent.mkdir(parents=True)
     jetzt = time.time()
-    zeilen = [{"ziel": "kai-bsb.de", "port": 443, "teil": "App", "erlaubt": True, "grund": "KAI", "anzahl": 10, "erst": jetzt - 100, "zuletzt": jetzt - 50},
-              {"ziel": "kai-bsb.de", "port": 443, "teil": "App", "erlaubt": True, "grund": "KAI", "anzahl": 5, "erst": jetzt - 40, "zuletzt": jetzt - 10},
+    zeilen = [{"ziel": "kai.beispiel.de", "port": 443, "teil": "App", "erlaubt": True, "grund": "KAI", "anzahl": 10, "erst": jetzt - 100, "zuletzt": jetzt - 50},
+              {"ziel": "kai.beispiel.de", "port": 443, "teil": "App", "erlaubt": True, "grund": "KAI", "anzahl": 5, "erst": jetzt - 40, "zuletzt": jetzt - 10},
               {"ziel": "huggingface.co", "port": 443, "teil": "Sprecher", "erlaubt": False, "grund": "", "anzahl": 2, "erst": jetzt - 300, "zuletzt": jetzt - 200},
               {"ziel": "alt.de", "port": 443, "teil": "App", "erlaubt": False, "grund": "", "anzahl": 1, "erst": jetzt - 9 * 86400, "zuletzt": jetzt - 8 * 86400}]
     zeilen += [{"ziel": f"z{i}.de", "port": 443, "teil": "Lader", "erlaubt": True, "grund": "Laden (Modelle)", "anzahl": 1, "erst": jetzt - i,
@@ -233,7 +234,7 @@ def test_zusammenfassung(ordner):
     assert z["unerwartet"] == 1 and z["tage"] == 7 and len(z["ziele"]) == 50 and z["gekuerzt"] is True
     assert z["ziele"][0] == {"ziel": "huggingface.co", "port": 443, "teil": "Sprecher", "anzahl": 2, "erlaubt": False, "grund": "",
                              "zuletzt": z["ziele"][0]["zuletzt"]}
-    kai = next(e for e in netzwache.eintraege(jetzt=jetzt) if e["ziel"] == "kai-bsb.de")
+    kai = next(e for e in netzwache.eintraege(jetzt=jetzt) if e["ziel"] == "kai.beispiel.de")
     assert kai["anzahl"] == 15                                         # beide Zeilen zusammengefasst
     assert all(e["ziel"] != "alt.de" for e in z["ziele"])             # älter als 7 Tage
     assert len(json.dumps(z)) < 12000
@@ -259,10 +260,10 @@ def test_netz_zeilen_fuer_aktivitaet():
     from kai_ki import aktivitaetfenster as af
     e = [{"ziel": "huggingface.co", "ip": "3.163.1.1", "port": 443, "teil": "Sprecher", "erlaubt": False, "grund": "", "anzahl": 1200,
           "zuletzt": time.time()},
-         {"ziel": "kai-bsb.de", "ip": "kai-bsb.de", "port": 443, "teil": "App", "erlaubt": True, "grund": "KAI", "anzahl": 3, "zuletzt": time.time()}]
+         {"ziel": "kai.beispiel.de", "ip": "kai.beispiel.de", "port": 443, "teil": "App", "erlaubt": True, "grund": "KAI", "anzahl": 3, "zuletzt": time.time()}]
     z = af.netz_zeilen(e)
     assert z[0][1] == "huggingface.co (3.163.1.1)" and z[0][5] == "UNERWARTET" and z[0][4] == "1.200"
-    assert z[1][1] == "kai-bsb.de" and z[1][5] == "erlaubt – KAI"
+    assert z[1][1] == "kai.beispiel.de" and z[1][5] == "erlaubt – KAI"
     assert "1 unerwartet" in af.netz_kopf(e)
     assert "nur KAI" in af.netz_kopf(e[1:]) and "keine Verbindung" in af.netz_kopf([])
 
@@ -272,8 +273,8 @@ def test_kai_gilt_sofort_nach_dem_start(ordner):
     KAI-Rechner gelten jetzt sofort — auch wenn die Datei noch fehlt bzw. ein leerer Stand zwischengespeichert war."""
     h = netzhaken.laden()
     h.konfigurieren(str(ordner / "p.jsonl"), str(ordner / "fehlt.json"), "App", "")
-    assert h.einstufen("kai-bsb.de", "65.108.13.203")[0] is False          # ohne Angabe: unbekannt
-    netzwache.kai_adressen_setzen([{"kai_url": "https://kai-bsb.de/test", "token": "x"}])
-    assert h.einstufen("kai-bsb.de", "65.108.13.203")[:2] == (True, "KAI")  # sofort, ohne 10 s Wartezeit
-    h.konfigurieren(str(ordner / "p.jsonl"), str(ordner / "fehlt.json"), "App", "", kai_hosts=["kai-bsb.de"])
-    assert h.einstufen("KAI-BSB.DE", None)[:2] == (True, "KAI")
+    assert h.einstufen("kai.beispiel.de", "1.1.1.1")[0] is False          # ohne Angabe: unbekannt
+    netzwache.kai_adressen_setzen([{"kai_url": "https://kai.beispiel.de/test", "token": "x"}])
+    assert h.einstufen("kai.beispiel.de", "1.1.1.1")[:2] == (True, "KAI")  # sofort, ohne 10 s Wartezeit
+    h.konfigurieren(str(ordner / "p.jsonl"), str(ordner / "fehlt.json"), "App", "", kai_hosts=["kai.beispiel.de"])
+    assert h.einstufen("KAI.BEISPIEL.DE", None)[:2] == (True, "KAI")

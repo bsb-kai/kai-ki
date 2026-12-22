@@ -1,4 +1,4 @@
-"""„Nach neuer Version suchen“ (KAI KI 0.1.48, Peter 19.12. — wie in Protokoll KI 0.1.8): nur auf Knopfdruck ins Netz (GitHub surfer2005/kai-ki, öffentliche
+"""„Nach neuer Version suchen“ (KAI KI 0.1.48, Peter 19.12. — wie in Protokoll KI 0.1.8): nur auf Knopfdruck ins Netz (GitHub bsb-kai/kai-ki, öffentliche
 Veröffentlichungen). Gefunden → laden, Prüfsumme (GitHub assets[].digest, sha256) vergleichen, entpacken (ditto, behält die
 App-Struktur), alte App in den Papierkorb, neue an dieselbe Stelle, neu starten. Darf die App dort nicht schreiben (kein Admin),
 öffnet sie den Ordner mit der neuen Fassung — dann von Hand in „Programme“ ziehen.
@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__, ausgabe
 
 AGENT = "KAI-KI"
-API = "https://api.github.com/repos/surfer2005/kai-ki/releases/latest"
+API = "https://api.github.com/repos/bsb-kai/kai-ki/releases/latest"
 
 
 class UpdateFehler(Exception):

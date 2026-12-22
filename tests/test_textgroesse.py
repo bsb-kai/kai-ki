@@ -21,7 +21,7 @@ def abgeschnitten(f, app):
     return raus
 
 
-@pytest.mark.parametrize("breite", [900, 1100, 1300])
+@pytest.mark.parametrize("breite", [760, 900, 1100, 1300])
 def test_kein_text_abgeschnitten(tmp_path, monkeypatch, breite):
     monkeypatch.setenv("KAI_KI_ORDNER", str(tmp_path))
     from kai_ki import einstellungen
@@ -45,5 +45,8 @@ def test_kein_text_abgeschnitten(tmp_path, monkeypatch, breite):
         for _ in range(3): app.processEvents()
         r = abgeschnitten(f, app)
         if r: fehler[name] = r
+        # und nichts ragt seitlich hinaus (die Seite rollt nur senkrecht)
+        s = f.einstellungen_seite
+        if s.widget().minimumSizeHint().width() > s.viewport().width() + 2: fehler[name + " breit"] = s.widget().minimumSizeHint().width()
     f.tray.hide(); f.hide(); f.deleteLater(); app.processEvents()
     assert not fehler, fehler

@@ -26,8 +26,11 @@ def freier_port() -> int:
 
 
 class EngineAttrappe:
-    modell_name = "Qwen3.5 9B (empfohlen)"
-    modell_key = "qwen35-9b"
+    standard_key, standard_name = "qwen35-9b", "Qwen3.5 9B"
+
+    def mit_standard(self):
+        import contextlib
+        return contextlib.nullcontext(0.0)
 
     def __init__(self, pause: float = 0.0):
         self.pause = pause; self.anfragen = []; self.gestartet = 0
@@ -132,7 +135,7 @@ def test_kennwort_nur_als_hash():
 def test_nur_eigenes_netz():
     for ip in ("127.0.0.1", "192.168.178.40", "10.1.2.3", "172.16.5.4", "169.254.1.1", "::1", "fe80::1%en0", "fd00::5", "::ffff:192.168.1.2"):
         assert heimnetz.privat(ip), ip
-    for ip in ("8.8.8.8", "85.13.1.1", "2a01:4f9:6a:49b7::2", "quatsch", ""):
+    for ip in ("8.8.8.8", "85.13.1.1", "2606:4700::1111", "quatsch", ""):
         assert not heimnetz.privat(ip), ip
 
 
@@ -299,23 +302,22 @@ def test_gespraeche_gestreamt_vorlesen_und_loeschen(dienst):
     assert fam.post(d.basis + "/api/gespraeche/..%2f..%2fx/loeschen", headers=KOPF, timeout=5).status_code == 404
 
 
-def test_vorlesen_im_heimnetz_aus_und_stimme_aus(dienst):
+def test_vorlesen_im_heimnetz_aus_und_stimme_fehlt(dienst):
     d = dienst("ohne", vorlesen=False)
     s = requests.Session()
     ev, _ = fragen(d, s, "Hallo")
     assert s.get(d.basis + "/api/stand", timeout=5).json()["vorlesen"] is False
     r = s.post(d.basis + "/api/vorlesen", json={"gid": ev[0]["gid"], "nr": 1}, headers=KOPF, timeout=5)
     assert r.status_code == 403 and r.json()["fehler"] == "Vorlesen ist im Heimnetz ausgeschaltet." and not dienst.sprecher.texte
-    # Vorlesen an, aber „Stimme geladen halten“ aus → die Meldung der Stimme, wie sie ist (nichts wird geladen)
-    from kai_ki.sprecher_wahl import AUS_TEXT
+    # Fehlt das Modell der Stimme, kommt deren Meldung, wie sie ist
     from kai_ki.umgebung import SprecherFehler
 
     class StimmeAus:
         def sprechen(self, *a, **k):
-            raise SprecherFehler(AUS_TEXT)
+            raise SprecherFehler("Qwen3-TTS liegt nicht auf diesem Mac.")
     d.cfg["heimnetz"]["vorlesen"] = True; dienst.sprecher = StimmeAus()
     r = s.post(d.basis + "/api/vorlesen", json={"gid": ev[0]["gid"], "nr": 1}, headers=KOPF, timeout=5)
-    assert r.status_code == 503 and r.json()["fehler"] == "Die Stimme ist ausgeschaltet (Einstellungen → Allgemein)."
+    assert r.status_code == 503 and r.json()["fehler"] == "Qwen3-TTS liegt nicht auf diesem Mac."
 
 
 def test_ohne_kennwort(dienst):
@@ -419,36 +421,20 @@ def test_https_mit_eigenem_zertifikat(dienst):
     assert "Name Constraints" in text and "DNS:local" in text and "IP:192.168.0.0/255.255.0.0" in text
 
 
-def test_qr_code():
-    from kai_ki.heimnetz_qr import QrFehler, qr_matrix, svg
-    m = qr_matrix("http://192.168.178.40:8080/einrichten")
-    assert len(m) == 29 and all(len(z) == 29 for z in m)              # Version 3
-    for x, y in ((0, 0), (22, 0), (0, 22)):                            # drei Suchmuster: dunkler Rand, heller Ring, dunkler Kern
-        assert all(m[y][x + i] for i in range(7)) and not m[y + 1][x + 1] and m[y + 3][x + 3]
-    assert len(qr_matrix("A")) == 21 and len(qr_matrix("q" * 106)) == 37
-    with pytest.raises(QrFehler):
-        qr_matrix("x" * 107)
-    assert svg("A").startswith("<svg") and 'fill="#17211F"' in svg("A")
-    try:                                                               # wenn ein Leser da ist (Entwicklung): wirklich lesbar?
-        import zxingcpp
-        from PIL import Image
-    except ImportError:
-        return
-    text = "https://Peters-MacBook-Air.local:8080/einrichten"
-    m = qr_matrix(text); n = len(m); s = 6
-    bild = Image.new("L", ((n + 8) * s, (n + 8) * s), 255); px = bild.load()
-    for y in range(n):
-        for x in range(n):
-            if m[y][x]:
-                for dy in range(s):
-                    for dx in range(s):
-                        px[(x + 4) * s + dx, (y + 4) * s + dy] = 0
-    assert zxingcpp.read_barcodes(bild)[0].text == text
+def test_benutzer_umbenennen_ohne_neues_kennwort(ordner):
+    """0.1.50: beim Ändern darf das Kennwort leer bleiben — dann gilt das bisherige weiter; ohne Kennwort anlegen geht nicht."""
+    z = heimnetz.Zugaenge()
+    with pytest.raises(heimnetz.HeimnetzFehler):
+        z.benutzer_setzen("Büro", "")
+    zid = z.benutzer_setzen("Büro", "geheim123")
+    assert z.benutzer_setzen("Empfang", "") == zid and z.pruefen("Empfang", "geheim123") == zid and z.pruefen("Büro", "geheim123") is None
+    with pytest.raises(heimnetz.HeimnetzFehler):
+        z.benutzer_setzen("Empfang", "kurz")
 
 
 def test_eigenes_modell_startet_bei_bedarf_laedt_aber_nicht(dienst, monkeypatch):
     """Eigenes Modell nicht gestartet: liegt es auf dem Mac, startet es (Hinweis im Browser); sonst klare Meldung — geladen wird nur
-    unter Einstellungen → Modelle (kein stiller Download von mehreren GB)."""
+    unter Einstellungen → Modell (kein stiller Download von mehreren GB)."""
     from kai_ki import modelle
 
     class Kalt(EngineAttrappe):

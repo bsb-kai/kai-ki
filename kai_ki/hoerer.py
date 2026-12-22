@@ -83,7 +83,8 @@ def einrichten(melden=print) -> None:
 
 
 class Hoerer:
-    def __init__(self):
+    def __init__(self, repo_holen=None):
+        self.repo_holen = repo_holen or (lambda: MODELL)      # Ablage des gewählten Modells (Einstellungen → Modell → Mikrofon)
         self.proc = None
         self.lock = threading.Lock()
         atexit.register(self.stoppen)
@@ -94,17 +95,18 @@ class Hoerer:
     def starten(self, fortschritt=lambda text: None) -> None:
         if self.bereit():
             return
-        # 0.1.46: Whisper wird NUR unter Einstellungen → „Modelle auf diesem Mac“ geladen; der Dienst startet immer ohne Netz
+        # 0.1.46: Whisper wird NUR unter Einstellungen → Modell geladen; der Dienst startet immer ohne Netz
         # (netzwache.OFFLINE — vorher fragte huggingface_hub bei jedem Start bei Hugging Face nach bzw. lud ein fehlendes Modell still).
-        if not modell_da():
-            raise HoererFehler("Die Spracherkennung (Whisper) liegt noch nicht auf diesem Mac — unter Einstellungen → Allgemein → "
-                               "„Modelle auf diesem Mac“ laden.")
+        repo = self.repo_holen()
+        if not modell_da(repo):
+            raise HoererFehler("Die Spracherkennung (Whisper) liegt noch nicht auf diesem Mac — unter Einstellungen → "
+                               "Modell laden.")
         einrichten(fortschritt)
-        gewichte_pruefen(HF, MODELL)          # 0.1.40: feste SHA-256 (pruefung.SPRACH_QUELLEN)
+        gewichte_pruefen(HF, repo)          # 0.1.40: feste SHA-256 (pruefung.SPRACH_QUELLEN)
         skript = HOERER / "dienst.py"; skript.write_text(DIENST, "utf-8")
         env = netzwache.kind_env({**os.environ, "HF_HOME": str(HF), "TOKENIZERS_PARALLELISM": "false"}, teil="Hörer")
         log = open(LOG, "a", encoding="utf-8")
-        self.proc = subprocess.Popen([str(PYTHON), str(skript), MODELL], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, env=env, bufsize=1)
+        self.proc = subprocess.Popen([str(PYTHON), str(skript), repo], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, env=env, bufsize=1)
         beginn, stopp = time.time(), threading.Event()
 
         def zeigen():
@@ -119,7 +121,7 @@ class Hoerer:
             self.stoppen()
             raise HoererFehler("Spracherkennung startet nicht: " + _log_ende(600))
         try:                                      # auch was der Dienst eben selbst geladen hat, muss stimmen
-            gewichte_pruefen(HF, MODELL)
+            gewichte_pruefen(HF, repo)
         except HoererFehler:
             self.stoppen()
             raise
@@ -149,10 +151,10 @@ class Hoerer:
         self.proc = None
 
 
-def modell_da() -> bool:
+def modell_da(repo: str = MODELL) -> bool:
     """Liegt Whisper im Zwischenspeicher des Hörers (refs/main → Stand)? Nur dann startet der Dienst (ohne Netz)."""
     from . import pruefung
-    return pruefung.hub_snapshot(HF, MODELL) is not None
+    return pruefung.hub_vollstaendig(HF, repo)
 
 
 def gewichte_pruefen(hf_home, repo: str, nur_wenn_da: bool = False) -> None:
@@ -163,4 +165,4 @@ def gewichte_pruefen(hf_home, repo: str, nur_wenn_da: bool = False) -> None:
     try:
         pruefung.hub_pruefen(hf_home, repo)
     except pruefung.PruefFehler as e:
-        raise HoererFehler(f"{e} — wird nicht benutzt. Unter Einstellungen → Modelle entfernen und neu laden.") from e
+        raise HoererFehler(f"{e} — wird nicht benutzt. Unter Einstellungen → Modell neu laden.") from e

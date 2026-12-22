@@ -1,0 +1,422 @@
+{
+  "fassung": 1,
+  "stand": "2026-12-22",
+  "modelle": [
+    {
+      "id": "qwen35-35b-a3b",
+      "name": "Qwen3.5 35B",
+      "aufgaben": {
+        "ki": "groß, aber schnell"
+      },
+      "quelle": "unsloth/Qwen3.5-35B-A3B-GGUF",
+      "revision": "bc014a17be43adabd7066b7a86075ff935c6a4e2",
+      "stufe": "Q4_K_M",
+      "gb": 22.9,
+      "speicher_gb": 48,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "dateien": [
+        {
+          "datei": "Qwen3.5-35B-A3B-Q4_K_M.gguf",
+          "sha256": "3b46d1066bc91cc2d613e3bc22ce691dd77e6f0d33c9060690d24ce6de494375",
+          "bytes": 22016023168
+        },
+        {
+          "datei": "mmproj-F16.gguf",
+          "sha256": "a516ab92e8240da4734d68352bdfba84c16e830ee40010b8fac80d69c77272ff",
+          "bytes": 899283648
+        }
+      ],
+      "bildteil_auch": [
+        {
+          "datei": "mmproj-BF16.gguf",
+          "sha256": "abe81a7212be307a7723ab47a51a87e5c46d0622273ccb04a6a6feba18b21d63",
+          "bytes": 902822592
+        }
+      ]
+    },
+    {
+      "id": "qwen35-9b",
+      "name": "Qwen3.5 9B",
+      "aufgaben": {
+        "ki": "klein"
+      },
+      "quelle": "unsloth/Qwen3.5-9B-GGUF",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "stufe": "Q4_K_M",
+      "gb": 6.6,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "dateien": [
+        {
+          "datei": "Qwen3.5-9B-Q4_K_M.gguf",
+          "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+          "bytes": 5680522464
+        },
+        {
+          "datei": "mmproj-F16.gguf",
+          "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+          "bytes": 918166080
+        }
+      ],
+      "bildteil_auch": [
+        {
+          "datei": "mmproj-BF16.gguf",
+          "sha256": "853698ce7aa6c7ba732478bad280240969ddf7b0fcbf93900046f63903a83383",
+          "bytes": 921705024
+        }
+      ]
+    },
+    {
+      "id": "qwen35-27b",
+      "name": "Qwen3.5 27B",
+      "aufgaben": {
+        "ki": "genauer, langsamer"
+      },
+      "quelle": "unsloth/Qwen3.5-27B-GGUF",
+      "revision": "3221f178a6b842d04f1fb42f1c413534adcc0a6a",
+      "stufe": "Q4_K_M",
+      "gb": 17.6,
+      "speicher_gb": 32,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "dateien": [
+        {
+          "datei": "Qwen3.5-27B-Q4_K_M.gguf",
+          "sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+          "bytes": 16740812704
+        },
+        {
+          "datei": "mmproj-F16.gguf",
+          "sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217",
+          "bytes": 927607040
+        }
+      ],
+      "bildteil_auch": [
+        {
+          "datei": "mmproj-BF16.gguf",
+          "sha256": "29fe388bf3a45b981b2b38b966834f90cbabf998158d75ff1dd1b70a9f5f121c",
+          "bytes": 931145984
+        }
+      ]
+    },
+    {
+      "id": "qwen35-27b-q8",
+      "name": "Qwen3.5 27B Q8",
+      "aufgaben": {
+        "ki": "am genauesten"
+      },
+      "quelle": "unsloth/Qwen3.5-27B-GGUF",
+      "revision": "3221f178a6b842d04f1fb42f1c413534adcc0a6a",
+      "stufe": "Q8_0",
+      "gb": 29.5,
+      "speicher_gb": 48,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "dateien": [
+        {
+          "datei": "Qwen3.5-27B-Q8_0.gguf",
+          "sha256": "6b0a101b0a86697fe11eabcc1a7db72699a9f3d4b18b6a1ac75ea3fb2c26c450",
+          "bytes": 28595763104
+        },
+        {
+          "datei": "mmproj-F16.gguf",
+          "sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217",
+          "bytes": 927607040
+        }
+      ],
+      "bildteil_auch": [
+        {
+          "datei": "mmproj-BF16.gguf",
+          "sha256": "29fe388bf3a45b981b2b38b966834f90cbabf998158d75ff1dd1b70a9f5f121c",
+          "bytes": 931145984
+        }
+      ]
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "name": "Qwen4 35B",
+      "aufgaben": {
+        "ki": "Test, neu"
+      },
+      "quelle": "ggml-org/Qwen4-35B-A3B-GGUF",
+      "revision": "a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11",
+      "stufe": "Q4_K_M",
+      "gb": 33.5,
+      "speicher_gb": 48,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "llama_min": "b13104",
+      "dateien": [
+        {
+          "datei": "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+          "sha256": "3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c",
+          "bytes": 10948032
+        },
+        {
+          "datei": "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+          "sha256": "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634",
+          "bytes": 27989660224
+        },
+        {
+          "datei": "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+          "sha256": "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7",
+          "bytes": 4897230240
+        },
+        {
+          "datei": "mmproj-Qwen4-35B-A3B-Q8_0.gguf",
+          "sha256": "a9a7a9f782a7865bf7df063814d0c7914d4c726979c397f9bcad7bd8a79cc491",
+          "bytes": 614194208
+        }
+      ]
+    },
+    {
+      "id": "gemma4-31b",
+      "name": "Gemma 4 31B",
+      "aufgaben": {
+        "ki": "Test, Dokumente"
+      },
+      "quelle": "ggml-org/gemma-4-31B-it-GGUF",
+      "revision": "f39d380138390ea246513ff0f087352f3cfc3a1b",
+      "stufe": "Q4_0",
+      "gb": 18.8,
+      "speicher_gb": 32,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "dateien": [
+        {
+          "datei": "gemma-4-31B-it-Q4_0.gguf",
+          "sha256": "031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834",
+          "bytes": 17992313088
+        },
+        {
+          "datei": "mmproj-gemma-4-31B-it-Q8_0.gguf",
+          "sha256": "8872f1dd7ba6a750a039c04b45812511f4ecf004e229420cea58c8049a970fb6",
+          "bytes": 809541728
+        }
+      ]
+    },
+    {
+      "id": "qwen38-27b",
+      "name": "Qwen3.8 27B",
+      "aufgaben": {
+        "ki": "Test, Dokumente"
+      },
+      "quelle": "ggml-org/Qwen3.8-27B-GGUF",
+      "revision": "04022f64f79dd60cc01a1916a0021683f6bf5a06",
+      "stufe": "Q4_K_M",
+      "gb": 20.0,
+      "speicher_gb": 32,
+      "schalter": [
+        "--reasoning",
+        "off"
+      ],
+      "denken_aus": true,
+      "dateien": [
+        {
+          "datei": "Qwen3.8-27B-Q4_K_M.gguf",
+          "sha256": "53c76c79094c8f908c185c12a7b341454be014f18bf43f140c4589890657c8cb",
+          "bytes": 19403678976
+        },
+        {
+          "datei": "mmproj-Qwen3.8-27B-Q8_0.gguf",
+          "sha256": "2e968a6af97ce35d8971890b257b9b7edabf20ad91450501fa53162a19ee33eb",
+          "bytes": 629247008
+        }
+      ]
+    },
+    {
+      "id": "qwen3vl-8b",
+      "name": "Qwen3-VL 8B",
+      "aufgaben": {
+        "ki": "klein"
+      },
+      "quelle": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+      "stufe": "Q4_K_M",
+      "gb": 5.8,
+      "dateien": [
+        {
+          "datei": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+          "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
+          "bytes": 5027784800
+        },
+        {
+          "datei": "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+          "sha256": "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd",
+          "bytes": 752289728
+        }
+      ]
+    },
+    {
+      "id": "qwen3vl-8b-q8",
+      "name": "Qwen3-VL 8B Q8",
+      "aufgaben": {
+        "ki": "genauer, langsamer"
+      },
+      "quelle": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+      "stufe": "Q8_0",
+      "gb": 9.5,
+      "dateien": [
+        {
+          "datei": "Qwen3VL-8B-Instruct-Q8_0.gguf",
+          "sha256": "0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0",
+          "bytes": 8709519456
+        },
+        {
+          "datei": "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+          "sha256": "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd",
+          "bytes": 752289728
+        }
+      ]
+    },
+    {
+      "id": "qwen25vl-7b",
+      "name": "Qwen2.5-VL 7B",
+      "aufgaben": {
+        "ki": "älter"
+      },
+      "quelle": "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
+      "revision": "508edd0afaa66bb9e9f40587acc2184f02daf1f6",
+      "gb": 5.5,
+      "dateien": [
+        {
+          "datei": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+          "sha256": "9258bf05b12686d097ff3b6b18d968ab393649780aa2b3cd67fec43d50554392",
+          "bytes": 4683072032
+        },
+        {
+          "datei": "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf",
+          "sha256": "2ddb555391bae966e412deab9e07b58afa18bcc06930ba0f1c78a3695ab9e506",
+          "bytes": 853119712
+        }
+      ]
+    },
+    {
+      "id": "qwen25vl-3b",
+      "name": "Qwen2.5-VL 3B",
+      "aufgaben": {
+        "ki": "schneller"
+      },
+      "quelle": "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF",
+      "revision": "5037fcf163dd95d1e41d1974465f0898ed108ca2",
+      "gb": 2.8,
+      "dateien": [
+        {
+          "datei": "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
+          "sha256": "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
+          "bytes": 1929901056
+        },
+        {
+          "datei": "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
+          "sha256": "980c9b2f78c04e6cff93d277ada09e768394f112d75db3b4e9dea8a69f9fb904",
+          "bytes": 844757728
+        }
+      ]
+    },
+    {
+      "id": "qwen-klon",
+      "name": "Qwen3-TTS",
+      "aufgaben": {
+        "vorlesen": "klingt am besten, beginnt später",
+        "vertonen": "klingt am besten"
+      },
+      "quelle": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
+      "revision": "a6eb4f68e4b056f1215157bb696209bc82a6db48",
+      "gb": 4.5,
+      "dateien": [
+        {
+          "datei": "model.safetensors",
+          "sha256": "81fb76175ff74e69be25fef2cc3e54f016df3034f1514c8e1c89da06a3510cff",
+          "bytes": 3857414009
+        },
+        {
+          "datei": "speech_tokenizer/model.safetensors",
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+          "bytes": 682293092
+        }
+      ]
+    },
+    {
+      "id": "qwen-schnell",
+      "name": "Qwen3-TTS schnell",
+      "aufgaben": {
+        "vorlesen": "beginnt sofort",
+        "vertonen": "schneller fertig"
+      },
+      "quelle": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit",
+      "revision": "50f45ef0047cde7e84c2ef04326acb8ada2436a7",
+      "gb": 2.0,
+      "dateien": [
+        {
+          "datei": "model.safetensors",
+          "sha256": "9488e7005cc0cf44f8804eb543668d0763bb1c649ce6f1eddc663519524b3182",
+          "bytes": 1304461214
+        },
+        {
+          "datei": "speech_tokenizer/model.safetensors",
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+          "bytes": 682293092
+        }
+      ]
+    },
+    {
+      "id": "whisper",
+      "name": "Whisper",
+      "aufgaben": {
+        "mikrofon": "Deutsch und Englisch"
+      },
+      "quelle": "mlx-community/whisper-large-v3-turbo",
+      "revision": "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb",
+      "gb": 1.6,
+      "dateien": [
+        {
+          "datei": "weights.safetensors",
+          "sha256": "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6",
+          "bytes": 1613977612
+        }
+      ]
+    },
+    {
+      "id": "qwen-entwurf",
+      "name": "Qwen3-TTS Stimmentwurf",
+      "aufgaben": {
+        "stimmentwurf": "erzeugt einmal die Männerstimme"
+      },
+      "quelle": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
+      "revision": "7d3824abff87e49756bb0f83fb5411de75d160c4",
+      "gb": 4.5,
+      "dateien": [
+        {
+          "datei": "model.safetensors",
+          "sha256": "96ae28bec2205ec0b5e0c750bea2b8a5deac4f14d33a8a25a5f753299486b70e",
+          "bytes": 3833402589
+        },
+        {
+          "datei": "speech_tokenizer/model.safetensors",
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+          "bytes": 682293092
+        }
+      ]
+    }
+  ]
+}

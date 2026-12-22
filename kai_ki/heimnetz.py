@@ -44,7 +44,7 @@ from . import ausgabe, einstellungen
 from .gespraech import system_text, vorlese_text
 
 VORGABE = {"an": False, "port": ausgabe.A["port_heimnetz"],   # 0.1.49: Partner-Ausgabe 8081 (beide gleichzeitig)
-           "anmeldung": "benutzer", "https": False, "vorlesen": ausgabe.VORLESEN_VORGABE}
+           "anmeldung": "benutzer", "https": False, "vorlesen": True}
 ANMELDUNGEN = ("benutzer", "ohne")
 ANMELDUNG_NAME = {"benutzer": "Benutzer mit Kennwort", "ohne": "Ohne Kennwort"}
 ALTE_ANMELDUNGEN = ("person", "alle")       # bis 0.1.34 — werden zu „benutzer“ (Zugaenge.uebernehmen)
@@ -187,13 +187,16 @@ class Zugaenge:
             raise HeimnetzFehler(f"Kennwort: mindestens {KENNWORT_MIN} Zeichen.")
 
     def benutzer_setzen(self, name: str, kennwort: str) -> str:
-        """Benutzer festlegen bzw. Name/Kennwort ändern → ID. Die ID (= Ordner der Gespräche) bleibt beim Ändern dieselbe."""
-        n = self._name_pruefen(name); self._kennwort_pruefen(kennwort)
+        """Benutzer festlegen bzw. Name/Kennwort ändern → ID. Die ID (= Ordner der Gespräche) bleibt beim Ändern dieselbe. Leeres Kennwort
+        = nur den Namen ändern (0.1.50), wenn schon eines gesetzt ist."""
+        n = self._name_pruefen(name)
         with self._sperre:
             d = self._laden()
             alt = d.get("benutzer") if isinstance(d.get("benutzer"), dict) else {}
+            if kennwort or not alt.get("kennwort"):
+                self._kennwort_pruefen(kennwort)
             zid = alt.get("id") or secrets.token_hex(6)
-            d["benutzer"] = {"id": zid, "name": n, "kennwort": kennwort_hash(kennwort), "angelegt": alt.get("angelegt") or jetzt_iso(),
+            d["benutzer"] = {"id": zid, "name": n, "kennwort": kennwort_hash(kennwort) if kennwort else alt["kennwort"], "angelegt": alt.get("angelegt") or jetzt_iso(),
                              "zuletzt": alt.get("zuletzt")}
             _json_schreiben(self.datei, d)
         return zid
@@ -667,16 +670,11 @@ class HeimnetzDienst:
         art = "https" if e["https"] else "http"
         return [f"{art}://{h}:{e['port']}" for h in [self.rechner, *lan_ips()]]
 
-    def einrichten_adresse(self) -> str:
-        """Einrichtungsseite (immer über einfaches HTTP, mit IP — der QR-Code für iPhone/iPad)."""
-        ips = lan_ips()
-        return f"http://{ips[0] if ips else self.rechner}:{self.e['port']}/einrichten"
-
     def quelle_text(self) -> str:
         """Name des Antwortmodells (das des Chats der App)."""
         try:
             eng = self.engine_holen() if self.engine_holen else None
-            return eng.modell_name.replace(" (empfohlen)", "") if eng else "eigenes Modell"
+            return eng.standard_name if eng else "eigenes Modell"
         except Exception:  # noqa: BLE001
             return "eigenes Modell"
 
@@ -1032,13 +1030,9 @@ class HeimnetzDienst:
             raise HeimnetzFehler("Kein Modell in der App.")
         engine = self.engine_holen()
         if not engine.bereit():
-            from . import modelle                       # geladen wird nur unter Einstellungen → Modelle (kein stiller Download)
-            if not modelle.auf_dem_mac(f"llm:{engine.modell_key}"):
-                raise HeimnetzFehler(f"{engine.modell_name} liegt noch nicht auf dem Mac — in KAI KI unter Einstellungen → „Modelle auf "
-                                     "diesem Mac“ laden.")
-            senden({"art": "hinweis", "text": f"{engine.modell_name.replace(' (empfohlen)', '')} wird gestartet …"})
-            engine.starten(fortschritt=lambda t, _p: senden({"art": "hinweis", "text": t}))
-            senden({"art": "hinweis", "text": ""})
+            from . import modelle                       # geladen wird nur unter Einstellungen → Modell (kein stiller Download)
+            if not modelle.auf_dem_mac(f"llm:{engine.standard_key}"):
+                raise HeimnetzFehler(f"{engine.standard_name} liegt noch nicht auf dem Mac — in {ausgabe.NAME} unter Einstellungen → Modell laden.")
         bisher = [""]
 
         def beim_schreiben(gesamt: str) -> bool:                # Engine liefert den ganzen bisherigen Text → nur Neues schicken
@@ -1046,7 +1040,12 @@ class HeimnetzDienst:
             return stueck(neu) if neu else True
 
         zaehler = (lambda live: self.protokoll.zaehlen(schluessel, live)) if self.protokoll else None
-        return engine.chat(chat_nachrichten(verlauf), 1500, 0.4, beim_schreiben, zaehler=zaehler)
+        with engine.mit_standard():                             # immer das gewählte KI-Modell, auch nach einem Test aus KAI
+            if not engine.bereit():
+                senden({"art": "hinweis", "text": f"{engine.standard_name} wird gestartet …"})
+                engine.starten(fortschritt=lambda t, _p: senden({"art": "hinweis", "text": t}))
+                senden({"art": "hinweis", "text": ""})
+            return engine.chat(chat_nachrichten(verlauf), 1500, 0.4, beim_schreiben, zaehler=zaehler)
 
     # ---------- Vorlesen / Hören ----------
     def _vorlesen(self, h, zugang: str) -> None:

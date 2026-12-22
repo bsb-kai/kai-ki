@@ -25,7 +25,7 @@ def geraete_info() -> dict:
 
 
 def adresse_ordnen(adresse: str) -> str:
-    """Eingetippte KAI-Adresse vereinheitlichen: „kai-bsb.de“ → „https://kai-bsb.de“ (Peter 2026-11-18: ohne https:// kam
+    """Eingetippte KAI-Adresse vereinheitlichen: „kai.beispiel.de“ → „https://kai.beispiel.de“ (Peter 2026-11-18: ohne https:// kam
     nur „KAI nicht erreichbar: MissingSchema“), Leerzeichen und Schrägstrich am Ende weg."""
     a = (adresse or "").strip().rstrip("/")
     if a and "://" not in a:
@@ -50,8 +50,8 @@ class Kai:
         try:
             r = self.s.post(f"{self.adresse}/api/ki-geraet/{pfad}", json=daten, headers=kopf, timeout=timeout)
         except requests.RequestException as e:
-            raise self._fehler(f"KAI nicht erreichbar unter {self.adresse} ({e.__class__.__name__}) — Adresse prüfen, z. B. https://kai-bsb.de "
-                               "oder https://kai-bsb.de/test") from e
+            raise self._fehler(f"KAI nicht erreichbar unter {self.adresse} ({e.__class__.__name__}) — Adresse prüfen, z. B. https://kai.beispiel.de "
+                               "oder https://kai.beispiel.de/test") from e
         if r.status_code == 401:
             raise self._fehler("Das Gerät ist in KAI nicht (mehr) gekoppelt — bitte neu koppeln.")
         if r.status_code >= 400:
@@ -78,7 +78,7 @@ class Kai:
               zusatz: dict | None = None) -> dict:
         """Lebenszeichen; zustand laedt|bereit|ruht|aus|fehler + Fortschritt erscheinen in KAI in der Gerätezeile. `zusatz` (0.1.35):
         {aufgaben: {lesen, chat, hoeren, sprechen, vorlesen, vertonen}, stimme_an} — welche Aufgaben dieser Mac für KAI übernimmt (Einstellungen → KAI)
-        und ob „Stimme geladen halten“ an ist. KAI sagt damit sofort, wenn gerade kein KI-Gerät eine Aufgabe übernimmt."""
+        und ob Vorlesen an ist. KAI sagt damit sofort, wenn gerade kein KI-Gerät eine Aufgabe übernimmt."""
         info = {**geraete_info(), "zustand": zustand, "fortschritt": fortschritt, "prozent": prozent, **(zusatz or {})}
         r = self._post("hallo", {"version": __version__, "modell": modell, "info": info})
         if isinstance(r.get("offen"), int):
@@ -87,7 +87,7 @@ class Kai:
 
     def auftrag(self, warten_ms: int = 20000, arten: tuple = ("lesen", "sprechen", "chat", "hoeren"), zwecke: tuple | None = None) -> dict | None:
         """`zwecke` (0.1.36): welche Sprechaufträge dieser Mac nimmt ('vorlesen', 'vertonen') — KAI gibt Vorlesen dann nur an einen Mac, auf
-        dem die Stimme geladen ist. Ältere KAI ignorieren die Angabe."""
+        dem Vorlesen eingeschaltet ist. Ältere KAI ignorieren die Angabe."""
         daten = {"warten_ms": warten_ms, "arten": list(arten)}
         if zwecke is not None:
             daten["zwecke"] = list(zwecke)

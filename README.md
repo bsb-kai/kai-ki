@@ -6,11 +6,12 @@ Außerdem: Chat direkt mit dem Modell, Nachtrainieren und — ab 0.1.20 — **Au
 ab 0.1.22 auch von **E-Mail-Postfächern** (iCloud, web.de, Outlook.com/Live, andere IMAP-Server).
 
 ## Einrichten
-1. Release laden: <https://github.com/surfer2005/kai-ki/releases/latest> → `KAI-KI-macOS-….zip` entpacken, „KAI KI“ in
+1. Release laden: <https://github.com/bsb-kai/kai-ki/releases/latest> → `KAI-KI-macOS-….zip` entpacken, „KAI KI“ in
    *Programme* ziehen, beim ersten Öffnen **Rechtsklick → Öffnen** (nicht bei Apple signiert).
 2. In KAI: *Einstellungen → Schnittstellen → KI* → Anbieter „Eigene KI auf einem Gerät“ → Name eintragen → **Gerät koppeln**.
-3. In der App KAI-Adresse und Code eintragen → **Koppeln**. Beim ersten Start lädt die App das Rechenprogramm
-   (llama.cpp, macOS arm64) und das gewählte Modell (Qwen3.5 9B empfohlen, ca. 6,6 GB; außerdem Qwen3-VL 8B, Qwen3-VL 8B Q8, Qwen2.5-VL 7B/3B) — das dauert einmalig. Jedes Modell liegt danach im Ordner `modelle`; nicht mehr gebrauchte lassen sich dort löschen.
+3. In der App unter *Einstellungen → KAI* auf „Weiteres KAI koppeln“, Adresse und Code eintragen → **Koppeln**. Liegt noch kein KI-Modell auf
+   dem Mac, lädt die App es jetzt (Qwen3.5 9B, ca. 6,6 GB) samt Rechenprogramm (llama.cpp, macOS arm64) und beginnt danach von selbst.
+   Andere Modelle: *Einstellungen → Modell*.
 
 ## Wie es arbeitet
 - KAI legt je Seite einen Auftrag ab; die App holt ihn ab, macht aus dem PDF ein Bild (pdfium), liest den Text mit
@@ -30,6 +31,26 @@ ab 0.1.22 auch von **E-Mail-Postfächern** (iCloud, web.de, Outlook.com/Live, an
 Quelle liegt im KAI-Repo unter `edge/kai-ki/` und wird hierher gespiegelt. Release: Version in `kai_ki/__init__.py`
 anheben, Tag `vX.Y.Z` pushen → GitHub baut die App (macOS arm64) und legt das Release an.
 
+## Einstellungen neu: Allgemein · Modell · KAI · Heimnetz (0.1.50)
+Vier Seiten, jede Einstellung genau einmal, jede Änderung gilt sofort (kein „Speichern“). Beide Ausgaben sind gleich aufgebaut.
+
+- **Modell tauschen** (`modellseite.py`, `wechsel.py`): „Nehmen“ bzw. „Laden“ — geladen wird im Hintergrund, geprüft (SHA-256) und dann von
+  selbst benutzt; bis dahin arbeitet das alte. Abbruch, Fehler, zu wenig Platz: das alte bleibt, der Grund steht in der Zeile. Der Wunsch
+  steht in den Einstellungen (`modell_wechsel`), nach einem Neustart lädt die App weiter. Startet das neue nicht, kommt das alte zurück.
+  Je Zweck eine Karte: KI-Modell (auch für den Chat), Stimme zum Vorlesen, Stimme für Erklärvideos, Mikrofon.
+- **Modellliste** `modelle.json` (`katalog.py`): liegt der App bei und wird aus diesem Repository aufgefrischt (beim Start und beim Öffnen der
+  Seite Modell, höchstens einmal je Stunde) — neue Modelle erscheinen ohne neue App. Streng geprüft: nur Hugging Face mit fester Revision,
+  SHA-256 und Größe je Datei, bekannte Startschalter, Pfade nur im eigenen Ordner; ein unpassender Eintrag fällt weg, die übrigen gelten.
+  Die zuletzt gute Liste bleibt gespeichert (`modelle-liste.json`), sonst gilt die eingebaute. Eine schon bekannte Kennung behält Quelle und
+  Prüfsummen. **Modell ergänzen:** Eintrag mit neuer `id` in `modelle.json`, `stand` auf den heutigen Tag, `python -m pytest tests/test_katalog.py`.
+- **Stimme** (`sprecher_wahl.py`): „Stimme geladen halten“ entfällt. Ist Vorlesen an, bleibt sie ab 24 GB Arbeitsspeicher geladen; darunter
+  lädt sie bei Bedarf und ist 15 Minuten nach dem letzten Satz wieder frei.
+- **Leseaufträge mit `kante`** (`seite.py`, `arbeiter.py`): KAI darf je Auftrag die längste Bildkante vorgeben (1000 bis 2600 Punkte, ohne
+  Angabe 1400 wie bisher). Passt das Bild samt Aufgabe und Antwort nicht in den Kontext, wird es kleiner gerechnet und das vermerkt.
+- **Übernahme** aus älteren Fassungen (`modelle.uebernehmen`, einmal): Kopplungen, Modell, Heimnetz, „Beim Anmelden starten“ und „Umschalten
+  erlauben“ bleiben. War „Stimme geladen halten“ ausdrücklich aus, bleibt „Antworten vorlesen“ aus.
+- **Bau:** die Tests laufen auch in der fertigen App (`<App> --tests`, `baupruefung.py`) — ein fehlendes Modul oder `modelle.json` hält den Bau an.
+
 ## Zwei Ausgaben: „KAI KI“ und „KAI KI Partner“ (0.1.49)
 Aus EINER Codebasis entstehen beim Bau zwei Apps (`kai_ki/ausgabe.py`, Bau-Schalter `kai_ki/ausgabe.txt` im Bündel, zum Testen
 `KAI_KI_AUSGABE=partner`). „KAI KI Partner“ ist für Partner-Instanzen von KAI und läuft auf demselben Mac **gleichzeitig** mit „KAI KI“:
@@ -46,8 +67,8 @@ Aus EINER Codebasis entstehen beim Bau zwei Apps (`kai_ki/ausgabe.py`, Bau-Schal
 - Gemeinsam (im Ordner von „KAI KI“): Antwort-Modelle, llama.cpp, Gewichte von Whisper und Qwen3-TTS. Die Partner-App findet, was schon
   liegt, und lädt nur, was fehlt — unter einer Sperrdatei (`kai_ki/sperre.py`, `fcntl.flock`), nie zwei Kopien. Bereits geprüfte
   Prüfsummen der anderen App liest sie mit (nur lesend). Entfernen geht nur in „KAI KI“.
-- Partner-Vorgaben: höchstens 2 Fragen gleichzeitig, kein zweites Antwortmodell für den Chat, Stimme/Vorlesen aus, kein Training und
-  das eigene trainierte Modell gibt es dort nicht.
+- Sonst sind beide Apps ab 0.1.50 gleich; einziger inhaltlicher Unterschied: kein Training, und das eigene trainierte Modell gibt es in der
+  Partner-Ausgabe nicht.
 - Die Update-Datei der Partner-App endet bewusst nicht auf `.zip`: „KAI KI“ bis 0.1.48 nahm die erste `.zip`-Datei des Release.
 
 ## Nur mit KAI: kein stilles Nachfragen, Verbindungen protokolliert (0.1.46)
@@ -640,7 +661,7 @@ stecken in der App (`training/README.md`).
 
 ## Mehrere KAI zugleich (ab 0.1.14)
 
-Es lassen sich mehrere KAI koppeln, z. B. Test (`https://kai-bsb.de/test`) und Produktion (`https://kai-bsb.de`): im Block
+Es lassen sich mehrere KAI koppeln, z. B. Test (`https://kai.beispiel.de/test`) und Produktion (`https://kai.beispiel.de`): im Block
 „Neue Verbindung koppeln“ Adresse + neuen Code aus der jeweiligen KAI (Einstellungen → Schnittstellen → KI → Gerät koppeln)
 eintragen, „Koppeln“ (oder Enter im Code-Feld). Die gekoppelten stehen oben unter „Verbindungen zu KAI“. Je Verbindung holt ein eigener Ablauf die Aufträge; Modell, Sprecher und Spracherkennung laufen nur einmal und werden
 geteilt. In der Liste „Erledigte Aufträge“ steht, aus welcher KAI ein Auftrag kam. Gleiche Adresse noch einmal koppeln = Gerät neu
@@ -648,7 +669,7 @@ gekoppelt; „Verbindung entfernen“ löst eine Verbindung.
 
 ## Adresse ohne https:// (ab 0.1.16)
 
-„kai-bsb.de“ reicht: die App ergänzt `https://` selbst (vorher Fehler „MissingSchema“), Schrägstrich am Ende fällt weg.
+„kai.beispiel.de“ reicht: die App ergänzt `https://` selbst (vorher Fehler „MissingSchema“), Schrägstrich am Ende fällt weg.
 
 ## Fenster (ab 0.1.15)
 
@@ -695,3 +716,16 @@ dem Auftrag; ohne Probe nimmt das Modell seine Standardstimme (im Deutschen evtl
 - **„Nach neuer Version suchen“** unter Einstellungen → Allgemein: lädt die neue Fassung, prüft die Prüfsumme, alte App in den Papierkorb,
   neue an dieselbe Stelle, Neustart.
 - **Zwei Mikrofone im Chat:** 🎤 schnell = Diktat von macOS, 🎤 mit Wellen = genau (Whisper auf diesem Mac).
+
+## 0.1.50
+- **Beide Apps sind gleich** („KAI KI“ und „KAI KI Partner“): gleiche Reiter, Schalter, Texte und Vorgaben. Unterschiede nur noch Name und
+  Farbe, eigener Ordner / eigene Anschlüsse / eigene Kopplungen und kein Training in der Partner-Ausgabe. Weggefallen sind dort: kein
+  eigenes Chat-Modell, Vorlesen/Vertonen aus, höchstens zwei Fragen gleichzeitig.
+- **Antwortmodell an EINER Stelle wählen**: Einstellungen → Allgemein → „Modelle auf diesem Mac“, Spalten **KAI** und **Chat** mit je einem
+  Punkt. Ein Klick speichert sofort. Nicht geladene Modelle haben keinen Punkt, sondern „Laden“. Unter Einstellungen → KAI und → Chat steht
+  das Modell nur noch als Anzeige mit „Ändern unter Allgemein → Modelle“.
+- Partner-Ausgabe, erster Start (noch nichts gewählt): liegt „Qwen3.5 35B-A3B“ auf dem Mac und reicht der Arbeitsspeicher (ab 48 GB), nimmt
+  die App dieses. Eine gespeicherte Wahl bleibt.
+- Feld „KAI-Adresse“ leer mit Beispiel `https://kai.beispiel.de`; keine festen Adressen mehr im Code. Eine Verbindung heißt deshalb wie der
+  Rechnername ihrer Adresse („Test“ weiter bei `…/test`).
+- Noch nicht gekoppelt: der Chat sagt „zuerst unter Einstellungen → KAI koppeln“.

@@ -46,7 +46,7 @@ _orig = {}
 def konfigurieren(protokoll="", erlaubt="", teil="App", freigabe="", kai_hosts=None):
     _einst.update(protokoll=protokoll or "", erlaubt=erlaubt or "", teil=teil or "App", freigabe=freigabe or "")
     # 0.1.47: die KAI-Rechner gleich beim Einrichten mitgeben — die allererste Verbindung nach dem Start stand sonst als
-    # „unerwartet“ da (Mac mini 15.12., 05:23: kai-bsb.de), obwohl es KAI war
+    # „unerwartet“ da (Mac mini 15.12., 05:23: die gekoppelte Adresse), obwohl es KAI war
     if kai_hosts is not None:
         kai_setzen(kai_hosts)
 

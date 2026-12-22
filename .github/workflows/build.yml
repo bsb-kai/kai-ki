@@ -20,12 +20,18 @@ jobs:
       - name: Tests (KAI KI Partner)
         # Ausgabe-Prüfungen beider Ausgaben (getrennte Ordner/Anschlüsse/Kennung, gemeinsame Modelle, Sperrdatei, Update-Datei)
         # (eigenes HOME: die Partner-Ausgabe schaut sonst in den echten Ordner der Firmen-App)
-        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py
+        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py tests/test_katalog.py tests/test_wechsel.py tests/test_kante.py tests/test_einstellungen_seiten.py
       - name: Apps bauen (beide Ausgaben aus EINER Codebasis)
         run: |
           set -euo pipefail
           VERSION=$(python -c "import kai_ki; print(kai_ki.__version__)")
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          # Jedes eigene Modul ausdrücklich mitnehmen (viele werden erst beim Benutzen geladen); die Liste prüft die fertige App mit --tests
+          EIGENE=(); : > kai_ki/module.txt
+          for f in kai_ki/*.py; do
+            m="$(basename "$f" .py)"; [ "$m" = "__init__" ] && continue
+            EIGENE+=(--hidden-import "kai_ki.$m"); echo "$m" >> kai_ki/module.txt
+          done
           # bau <ausgabe> <App-Name> <Bundle-ID> <Datei-Anfang> <Endung der Update-Datei>
           bau() {
             AUSGABE="$1"; NAME="$2"; KENNUNG="$3"; DATEI="$4"; ENDUNG="$5"
@@ -33,7 +39,9 @@ jobs:
             python bau/symbol.py "$AUSGABE" "symbol-${AUSGABE}.png"
             pyinstaller --noconfirm --windowed --name "$NAME" --osx-bundle-identifier "$KENNUNG" --icon "symbol-${AUSGABE}.png" \
               --collect-all pypdfium2 --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --hidden-import AppKit --collect-submodules num2words \
-              --add-data "training:training" --add-data "kai_ki/ausgabe.txt:kai_ki" start.py
+              "${EIGENE[@]}" --add-data "modelle.json:kai_ki" --add-data "kai_ki/module.txt:kai_ki" \
+              --add-data "training:training" --add-data "kai_ki/ausgabe.txt:kai_ki" --add-data "tests:tests" \
+              --collect-all pytest --collect-all _pytest --collect-all pluggy --collect-all iniconfig --collect-all packaging start.py
             APP="dist/${NAME}.app"
             # Reiter „Training“ startet training/trainieren.py aus der App — fehlt es im Paket, trainiert niemand
             find "$APP" -path "*training/trainieren.py" | grep -q . && find "$APP" -path "*training/zusammenfuehren.py" | grep -q .
@@ -43,6 +51,13 @@ jobs:
             # Die FERTIGE App muss die richtige Ausgabe sein (Kennung, Ordner, Anschlüsse) …
             "$APP/Contents/MacOS/${NAME}" --ausgabe | tee "ausgabe-${AUSGABE}.json"
             python -c "import json,sys; d=json.load(open('ausgabe-${AUSGABE}.json')); assert d['ausgabe']=='${AUSGABE}' and d['kennung']=='${KENNUNG}' and d['name']=='${NAME}', d"
+            # … alle Prüfungen müssen in der FERTIGEN App laufen (0.1.50: fehlende Module, modelle.json, Datendateien fallen hier auf) …
+            HEIM="$RUNNER_TEMP/heim-app-${AUSGABE}"; mkdir -p "$HEIM"
+            WELCHE=(); [ "$AUSGABE" = partner ] && WELCHE=(test_ausgabe.py test_pruefung.py test_netzwache.py test_katalog.py test_wechsel.py test_kante.py test_einstellungen_seiten.py)
+            env -u KAI_KI_AUSGABE HOME="$HEIM" KAI_KI_ORDNER="$HEIM/ordner" KAI_KI_HEIM="$HEIM" QT_QPA_PLATFORM=offscreen \
+              "$APP/Contents/MacOS/${NAME}" --tests ${WELCHE[@]+"${WELCHE[@]}"} > "tests-${AUSGABE}.log" 2>&1 || { tail -80 "tests-${AUSGABE}.log"; exit 1; }
+            tail -4 "tests-${AUSGABE}.log"
+            grep -q "Modelle in modelle.json" "tests-${AUSGABE}.log" && grep -E "[0-9]+ passed" "tests-${AUSGABE}.log"
             # … und „Nach neuer Version suchen“ muss GitHub erreichen (Zertifikate im Paket, Peter 19.12.)
             "$APP/Contents/MacOS/${NAME}" --update-pruefen | tee update.log
             grep -q "Update-Prüfung: ok" update.log
@@ -55,7 +70,7 @@ jobs:
           # Partner: Update-Datei bewusst NICHT „.zip“ — die Firmen-App bis 0.1.48 nimmt die erste „.zip“-Datei des Release
           bau partner "KAI KI Partner" de.bsb.kai-ki-partner "KAI-KI-Partner-macOS-" ".partner-zip"
           python -c "import json; a=json.load(open('ausgabe-bsb.json')); b=json.load(open('ausgabe-partner.json')); assert not set(a['ports']) & set(b['ports']) and a['ordner'] != b['ordner'] and b['gemeinsam'] == a['ordner'], (a, b)"
-          rm -f kai_ki/ausgabe.txt
+          rm -f kai_ki/ausgabe.txt kai_ki/module.txt
       # Erst die Firmen-App, danach (zweiter Schritt) die Partner-App: so stehen ihre Dateien in der Liste vorne
       - name: Release (KAI KI)
         if: startsWith(github.ref, 'refs/tags/')

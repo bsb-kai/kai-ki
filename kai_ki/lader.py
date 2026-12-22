@@ -1,5 +1,5 @@
 """Laden im Hintergrund (0.1.27, Peter 2026-12-02: „Warum machen wir das nicht alles im Hintergrund?“): eine Warteschlange, ein
-Modell nach dem anderen, Stand je Modell für Einstellungen → Modelle und die Aktivität. KAI-Dienst und Chat rechnen weiter.
+Modell nach dem anderen, Stand je Modell für Einstellungen → Modell und die Aktivität. KAI-Dienst und Chat rechnen weiter.
 Ab 0.1.29 (Peter 2026-12-02: „wir sollten zusätzlich noch ein Anhalten machen … sonst kommen wir da nicht raus“): jedes Modell lässt
 sich anhalten — wartend wird es aus der Reihe genommen, laufend wird der Download beendet; Geladenes bleibt liegen, ein späteres
 „Laden“ setzt dort fort."""
@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Signal
 
 from . import modelle, netzwache
 
-ABGEBROCHEN = "abgebrochen"         # Fehlertext von `fertig`, wenn jemand „Anhalten“ gedrückt hat
+ABGEBROCHEN = "abgebrochen"         # Fehlertext von `fertig`, wenn jemand „Abbrechen“ gedrückt hat
 
 
 class Lader(QObject):
@@ -23,7 +23,7 @@ class Lader(QObject):
         self.stand: dict[str, dict] = {}   # id → {text, prozent, seit, wartet}
         self.reihe: list[str] = []
         self.halt = threading.Event()        # alles anhalten (App beenden)
-        self._halt: dict[str, threading.Event] = {}   # je Modell (Knopf „Anhalten“)
+        self._halt: dict[str, threading.Event] = {}   # je Modell (Knopf „Abbrechen“)
         self._sperre = threading.Lock()
         self._laeuft = False
 
@@ -71,14 +71,14 @@ class Lader(QObject):
                 with netzwache.freigabe("Laden (Modelle)", "Lader"):     # 0.1.46: ausdrücklicher Vorgang → erlaubte Verbindungen
                     self._laden(mid, fortschritt=fortschritt, halt=halt)
             except Exception as e:  # noqa: BLE001 — Fehler zeigen, nächstes Modell laden
-                fehler = ABGEBROCHEN if halt.is_set() else (str(e) or e.__class__.__name__)
+                fehler = ABGEBROCHEN if halt.is_set() else modelle.fehler_text(e)
             with self._sperre:
                 self.stand.pop(mid, None); self._halt.pop(mid, None)
             self.fertig.emit(mid, fehler)
             self.geaendert.emit()
 
     def abbrechen(self, mid: str) -> None:
-        """Knopf „Anhalten“: wartend → aus der Reihe, laufend → Download beenden (Geladenes bleibt, „Laden“ setzt fort)."""
+        """Knopf „Abbrechen“: wartend → aus der Reihe, laufend → Download beenden (Geladenes bleibt, „Laden“ setzt fort)."""
         aus_reihe = False
         with self._sperre:
             if mid in self.reihe:

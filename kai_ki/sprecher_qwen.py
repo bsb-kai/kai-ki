@@ -42,6 +42,8 @@ MARKE = QWEN / f"eingerichtet-{PAKET.split('==')[1]}-{STAND}"
 LOG = QWEN / "sprecher-qwen.log"
 STIMMEN = QWEN / "stimmen"                     # Mitschrift je Stimmprobe und eingebaute Stimmen (Referenzsatz + Text)
 
+STIMMEN_GEMEINSAM = GEMEINSAM / "sprecher-qwen" / "stimmen"      # Referenzsatz der anderen Ausgabe (nur die eingebaute Stimme)
+
 SPRACHE = {"de": "german", "en": "english", "fr": "french", "it": "italian", "es": "spanish"}
 
 # Eingebaute Stimmen: Beschreibung für VoiceDesign + Referenzsatz (deutsch, neutral, ohne Fachwörter)
@@ -158,6 +160,22 @@ def mitschrift_holen(probe_pfad: str, schluessel: str, hoeren) -> str:
     return text
 
 
+def referenz_da(art: str = "maennlich") -> bool:
+    """Liegt der Referenzsatz der eingebauten Stimme auf dem Mac? Hat ihn nur die Firmen-App schon erzeugt, übernimmt ihn die
+    Partner-Ausgabe (0.1.50: gleiche Stimme, kein zweites Mal 4,5 GB Hilfsmodell) — er enthält nur den festen Beispielsatz."""
+    ziel, dort = STIMMEN / f"eingebaut-{art}-{STAND}.wav", STIMMEN_GEMEINSAM / f"eingebaut-{art}-{STAND}.wav"
+    if ziel.exists():
+        return True
+    if dort == ziel or not dort.is_file():
+        return False
+    try:
+        STIMMEN.mkdir(parents=True, exist_ok=True)
+        tmp = ziel.with_suffix(".tmp"); tmp.write_bytes(dort.read_bytes()); tmp.replace(ziel)
+        return True
+    except OSError:
+        return False
+
+
 class QwenSprecher:
     def __init__(self, hoerer_holen=None, modell: str = MODELL_KLON, name: str = "Qwen3-TTS"):
         self.proc = None
@@ -184,7 +202,7 @@ class QwenSprecher:
             alt = None
         if alt != DIENST:
             tmp = skript.with_suffix(".tmp"); tmp.write_text(DIENST, "utf-8"); tmp.replace(skript)
-        # 0.1.37: das Modell liegt schon auf dem Mac (geladen nur unter Einstellungen → Modelle) — ohne HF_HUB_OFFLINE fragt mlx-audio bei
+        # 0.1.37: das Modell liegt schon auf dem Mac (geladen nur unter Einstellungen → Modell) — ohne HF_HUB_OFFLINE fragt mlx-audio bei
         # jedem Start erst bei Hugging Face nach. 0.1.46: IMMER ohne Netz (alle Offline-Schalter, netzwache.OFFLINE), kein Rückfall „mit
         # Netz“ mehr — fehlt etwas, sagt das sprecher_wahl.fehlt() vorher; startet er trotzdem nicht, kommt die Fehlermeldung.
         env = netzwache.kind_env({**os.environ, "HF_HOME": str(HF), "TOKENIZERS_PARALLELISM": "false"}, teil=f"Sprecher ({self.name})")
@@ -225,7 +243,7 @@ class QwenSprecher:
         art = art if art in EINGEBAUT else "maennlich"
         STIMMEN.mkdir(parents=True, exist_ok=True)
         ziel = STIMMEN / f"eingebaut-{art}-{STAND}.wav"
-        if not ziel.exists():
+        if not referenz_da(art):
             fortschritt(f"Eingebaute Stimme ({'Frau' if art == 'weiblich' else 'Mann'}) wird einmal erzeugt …")
             tmp = Path(tempfile.mkstemp(suffix=".wav", dir=STIMMEN)[1])
             try:
@@ -291,4 +309,4 @@ def gewichte_pruefen(hf_home, repo: str, nur_wenn_da: bool = False) -> None:
     try:
         pruefung.hub_pruefen(hf_home, repo)
     except pruefung.PruefFehler as e:
-        raise SprecherFehler(f"{e} — wird nicht benutzt. Unter Einstellungen → Modelle entfernen und neu laden.") from e
+        raise SprecherFehler(f"{e} — wird nicht benutzt. Unter Einstellungen → Modell neu laden.") from e

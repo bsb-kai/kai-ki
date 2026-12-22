@@ -217,18 +217,18 @@ def test_sprechtext_grenzfaelle():
 
 def test_mehrere_verbindungen():
     from kai_ki.einstellungen import bezeichnung, verbindungen
-    alt = {"kai_url": "https://kai-bsb.de/test", "token": "t1", "name": "MacBook Peter"}
-    assert verbindungen(alt) == [{"kai_url": "https://kai-bsb.de/test", "token": "t1", "name": "MacBook Peter"}]
-    assert verbindungen({"verbindungen": [{"kai_url": "https://kai-bsb.de", "token": "t2"}, {"kai_url": "x"}]}) == [{"kai_url": "https://kai-bsb.de", "token": "t2"}]
-    assert (bezeichnung("https://kai-bsb.de/test/"), bezeichnung("https://kai-bsb.de"), bezeichnung("http://10.0.8.18:8083")) == ("Test", "Produktion", "10.0.8.18:8083")
+    alt = {"kai_url": "https://kai.beispiel.de/test", "token": "t1", "name": "MacBook"}
+    assert verbindungen(alt) == [{"kai_url": "https://kai.beispiel.de/test", "token": "t1", "name": "MacBook"}]
+    assert verbindungen({"verbindungen": [{"kai_url": "https://kai.beispiel.de", "token": "t2"}, {"kai_url": "x"}]}) == [{"kai_url": "https://kai.beispiel.de", "token": "t2"}]
+    assert (bezeichnung("https://kai.beispiel.de/test/"), bezeichnung("https://kai.beispiel.de"), bezeichnung("http://10.1.2.18:8083")) == ("Test", "kai.beispiel.de", "10.1.2.18:8083")
 
 
 def test_adresse_ordnen():
     """Ohne https:// kam nur „MissingSchema“ (Peter 2026-11-18)."""
     from kai_ki.kai import adresse_ordnen
-    assert adresse_ordnen("kai-bsb.de") == "https://kai-bsb.de"
-    assert adresse_ordnen(" kai-bsb.de/test/ ") == "https://kai-bsb.de/test"
-    assert adresse_ordnen("https://kai-bsb.de/") == "https://kai-bsb.de"
+    assert adresse_ordnen("kai.beispiel.de") == "https://kai.beispiel.de"
+    assert adresse_ordnen(" kai.beispiel.de/test/ ") == "https://kai.beispiel.de/test"
+    assert adresse_ordnen("https://kai.beispiel.de/") == "https://kai.beispiel.de"
     assert adresse_ordnen("http://localhost:8281") == "http://localhost:8281"
     assert adresse_ordnen("") == ""
 
@@ -245,7 +245,7 @@ def test_eigenes_modell(tmp_path, monkeypatch):
     (tmp_path / "kai-eigen.gguf").write_bytes(b"x")
     (tmp_path / "kai-eigen.json").write_text('{"datum": "18.11.2026"}')
     v = einstellungen.modelle_verfuegbar()
-    assert v["kai-eigen"]["name"].endswith("Stand 18.11.2026") and "qwen35-9b" in v
+    assert v["kai-eigen"]["text"].endswith("Stand 18.11.2026") and "qwen35-9b" in v
     hinweise = []
     assert engine.modell_quelle("kai-eigen", hinweise.append) == ["-m", str(tmp_path / "kai-eigen.gguf")] and hinweise
     ablage = tmp_path / "models--unsloth--Qwen3.5-9B-GGUF" / "snapshots" / "abc"

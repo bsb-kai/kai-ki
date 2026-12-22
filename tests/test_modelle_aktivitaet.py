@@ -50,7 +50,6 @@ def test_gguf_erkennen_flach_und_hf_ablage(ordner):
     assert engine.auf_dem_mac("qwen35-9b")
     assert engine.auf_dem_mac("qwen3vl-8b") and not engine.auf_dem_mac("qwen3vl-8b-q8")
     assert not engine.auf_dem_mac("qwen35-27b") and not engine.auf_dem_mac("qwen35-27b-q8")     # „27b“ ≠ „9b“, Q8 ≠ Q4
-    assert modelle.belegt_bytes("llm:qwen3vl-8b") == q4
     # zu klein (abgebrochen o. ä.) = nicht auf dem Mac
     _duenn(m / "unsloth_Qwen3.5-27B-GGUF_Qwen3.5-27B-Q4_K_M.gguf", 10)
     _duenn(m / "unsloth_Qwen3.5-27B-GGUF_mmproj-F16.gguf", _soll("qwen35-27b", "mmproj-F16.gguf"))
@@ -69,8 +68,7 @@ def test_merkliste_reicht_nicht_mehr(ordner):
     assert not engine.auf_dem_mac("qwen35-9b") and not modelle.auf_dem_mac("llm:qwen35-9b")
     engine.entfernen("qwen35-9b")
     assert "llm:qwen35-9b" not in einstellungen.geladen_liste()
-    einstellungen.geladen_merken("whisper"); assert modelle.auf_dem_mac("whisper")
-    modelle.entfernen("whisper"); assert "whisper" not in einstellungen.geladen_liste()
+    einstellungen.geladen_merken("whisper"); assert not modelle.auf_dem_mac("whisper")
 
 
 def test_herunterladen_nichts_zu_tun_wenn_da(ordner, monkeypatch):
@@ -89,19 +87,7 @@ def test_mac_mini_modelle_und_arbeitsspeicher():
     assert MODELLE["qwen35-27b-q8"]["hf"].endswith(":Q8_0") and MODELLE["qwen35-35b-a3b"]["ram"] == 48
     e27 = next(e for e in modelle.eintraege() if e["id"] == "llm:qwen35-27b")
     assert not modelle.passt(e27, 16) and modelle.passt(e27, 64)
-    # eigenes Antwort-Modell im Chat neben dem des KAI-Dienstes: auf 16 GB nie, auf 64 GB ja
-    assert not modelle.parallel_passt("qwen35-9b", "qwen25vl-3b", 16)
-    assert modelle.parallel_passt("qwen35-9b", "qwen35-35b-a3b", 64)
-    assert not modelle.parallel_passt("qwen35-35b-a3b", "qwen35-27b-q8", 64)          # 22,9 + 29,5 + 14 > 64
-    assert not modelle.parallel_passt("qwen35-9b", "qwen35-27b", None)
-    # 0.1.35 (Klick-Dummy Version 8): nach Zweck gruppiert — Antworten · Vorlesen · Mikrofon · Nicht mehr benutzt
-    gruppen = list(dict.fromkeys(e["gruppe"] for e in modelle.eintraege()))
-    assert gruppen == ["Antworten", "Vorlesen", "Mikrofon", "Nicht mehr benutzt"]
-    namen = {e["id"]: e["name"] for e in modelle.eintraege()}
-    assert namen["qwen-klon"] == "Qwen3-TTS" and namen["qwen-entwurf"] == "Qwen3-TTS Stimmentwurf" and namen["whisper"] == "Whisper"
-    cb = next(e for e in modelle.eintraege() if e["id"] == "chatterbox")
-    assert cb["gruppe"] == "Nicht mehr benutzt" and cb.get("nur_entfernen")
-    assert "nur einmal nötig" in modelle.ZWECK["qwen-entwurf"] and "danach entfernbar" in modelle.ZWECK["qwen-entwurf"]
+
 
 
 def test_protokoll_bleibt_nach_neustart(ordner):
@@ -283,7 +269,7 @@ def test_kai_merkt_kontakt_fehler_und_wartende(monkeypatch):
 
         def json(self):
             return self._d
-    k = kai_modul.Kai("https://kai-bsb.de/test", "geheim")
+    k = kai_modul.Kai("https://kai.beispiel.de/test", "geheim")
     monkeypatch.setattr(k.s, "post", lambda *a, **kw: R(200, {"ok": True, "offen": 3}))
     k.hallo("Qwen3.5 9B", "bereit")
     assert k.offen == 3 and k.kontakt and k.fehler is None
@@ -378,9 +364,8 @@ def test_lader_anhalten(ordner):
     assert fertig[-1] == ("whisper", "")
 
 @fenster_nur
-def test_einstellungen_modelle_und_chat_modell(ordner, monkeypatch):
-    """Modell-Liste: Mac-mini-Modelle auf 16 GB nicht ladbar, Laden stellt an, Entfernen nur ohne Benutzer; Chat bietet auf 16 GB nur
-    „Wie für KAI“, auf 64 GB auch ein eigenes geladenes Modell; eine Chat-Antwort landet mit Tokens in der Aktivität."""
+def test_chat_antwort_in_der_aktivitaet(ordner, monkeypatch):
+    """Eine Chat-Antwort landet mit Tokens in der Aktivität; Kennzahlen, Tabellen und Zustand des Macs."""
     app = _app(); app.setQuitOnLastWindowClosed(False)
     da = {"llm:qwen35-9b", "llm:qwen35-35b-a3b", "chatterbox", "whisper"}
     monkeypatch.setattr(modelle, "auf_dem_mac", lambda mid: mid in da)
@@ -388,45 +373,7 @@ def test_einstellungen_modelle_und_chat_modell(ordner, monkeypatch):
     monkeypatch.setattr(app_modul, "ram_gb", lambda: 16)
     f = app_modul.Fenster(); f.show(); app.processEvents()
     try:
-        ml = f.modellliste
-        assert ml.mac.text() == "Dieser Mac: 16 GB Arbeitsspeicher"
-        z27 = ml.zeilen["llm:qwen35-27b"]
-        assert z27["aktion"].text() == "braucht ab 32 GB\nArbeitsspeicher" and "llm:qwen35-27b" not in ml.knoepfe
-        assert "ab 32 GB" in z27["name"].text() and z27["groesse"].text() == "ca. 17,6 GB"
-        assert ml.zeilen["llm:qwen35-9b"]["stand"].text() == "✓ auf dem Mac" and ml.zeilen["llm:qwen35-9b"]["wer"].text() == "KAI, Chat"
-        assert not ml.knoepfe["llm:qwen35-9b"].isEnabled()                    # für KAI und den Chat benutzt
-        assert ml.knoepfe["whisper"].isEnabled()                                # Mikrofon allein sperrt nicht
-        angestellt = []
-        monkeypatch.setattr(f.lader, "anstellen", angestellt.append)
-        ml.knoepfe["llm:qwen3vl-8b"].click(); assert angestellt == ["llm:qwen3vl-8b"]
-        # lädt gerade → Stand + „Anhalten“ statt „Laden“ (0.1.29)
-        angehalten = []
-        monkeypatch.setattr(f.lader, "abbrechen", angehalten.append)
-        f.lader.stand["llm:qwen3vl-8b"] = {"text": "Download 0,4 von ca. 6,1 GB (6 %) · 0,3 MB/s · noch ca. 5 h", "prozent": 6,
-                                           "seit": time.time(), "wartet": False}
-        ml.zeichnen()
-        assert ml.zeilen["llm:qwen3vl-8b"]["stand"].text() == "lädt … 6 %"
-        assert ml.knoepfe["llm:qwen3vl-8b"].text() == "Anhalten"
-        ml.knoepfe["llm:qwen3vl-8b"].click(); assert angehalten == ["llm:qwen3vl-8b"]
-        f.lader.stand.pop("llm:qwen3vl-8b"); ml.zeichnen()
-        assert ml.knoepfe["llm:qwen3vl-8b"].text() == "Laden"
-        # Chat: auf 16 GB nur „Wie für KAI“ (35B-A3B gesperrt), dann „Weitere Modelle laden …“
         c = f.chat
-        eintraege = [(c.modell_wahl.itemText(i), c.modell_wahl.model().item(i).isEnabled()) for i in range(c.modell_wahl.count())]
-        assert eintraege[0] == ("Wie für KAI (Qwen3.5 9B)", True) and eintraege[-1][0] == "Weitere Modelle laden …"
-        assert ("Qwen3.5 35B-A3B (groß, aber schnell) — zu wenig Arbeitsspeicher neben dem KAI-Modell", False) in eintraege
-        assert f.chat_modell_key() == "qwen35-9b"
-        # auf 64 GB: eigenes Modell wählbar, eigene Engine auf dem zweiten Anschluss
-        f.ram = 64; f.auswahlen_fuellen()
-        i = c.modell_wahl.findData("qwen35-35b-a3b"); assert c.modell_wahl.model().item(i).isEnabled()
-        c.modell_wahl.setCurrentIndex(i); c.modell_wahl.activated.emit(i)
-        # 0.1.44: Auswahl ist erst ein Entwurf (wie unter KAI) — gilt mit „Speichern“
-        assert "chat_modell" not in f.cfg or f.cfg["chat_modell"] != "qwen35-35b-a3b"
-        assert f.chat_speichern_knopf.isEnabled() and f.chat_gespeichert.text() == "Nicht gespeichert"
-        f.chat_speichern_knopf.click()
-        assert not f.chat_speichern_knopf.isEnabled() and f.chat_speichern_knopf.text() == "✓ Gespeichert"
-        assert f.cfg["chat_modell"] == "qwen35-35b-a3b" and f.chat_modell_key() == "qwen35-35b-a3b"
-        e = f.chat_engine(); assert e.modell_key == "qwen35-35b-a3b" and e.port == app_modul.PORT_CHAT
         # 0.1.32: ohne Aufträge mit Tokens keine leeren Tabellen, nur Hinweis + Erklärung; Kacheln sagen „nur Chat und Lesen“
         leer = f.aktivitaet
         leer.tabelle_fuellen()
@@ -436,7 +383,11 @@ def test_einstellungen_modelle_und_chat_modell(ordner, monkeypatch):
         assert any("nur Chat und Lesen" in k.text() for k in kachel)
         # Chat-Antwort → Aktivität mit Tokens
         class Eng:
-            modell_key = "qwen35-9b"; modell_name = "Qwen3.5 9B"
+            standard_key, standard_name = "qwen35-9b", "Qwen3.5 9B"
+
+            def mit_standard(self):
+                import contextlib
+                return contextlib.nullcontext(0.0)
 
             def bereit(self):
                 return True

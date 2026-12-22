@@ -16,13 +16,16 @@ from pathlib import Path
 import pytest
 
 WURZEL = Path(__file__).resolve().parents[1]
+GEBAUT = bool(getattr(sys, "frozen", False))      # Bau-Prüfung `<App> --tests`
 
 
 def umgebung(tmp_path: Path, ausgabe: str | None, **extra) -> dict:
     env = {k: v for k, v in os.environ.items() if not k.startswith("KAI_KI_")}
-    env.update(HOME=str(tmp_path / "heim"), PYTHONPATH=str(WURZEL), QT_QPA_PLATFORM="offscreen")
-    if ausgabe:
-        env["KAI_KI_AUSGABE"] = ausgabe
+    env.update(HOME=str(tmp_path / "heim"), KAI_KI_OHNE_LISTE="1", PYTHONPATH=str(WURZEL), QT_QPA_PLATFORM="offscreen")
+    if ausgabe or GEBAUT:                          # in der gebauten App liegt ausgabe.txt bei — ohne Angabe ist hier die Firmen-App gemeint
+        env["KAI_KI_AUSGABE"] = ausgabe or "bsb"
+    if GEBAUT:
+        env["KAI_KI_BAUPRUEFUNG"] = "1"            # `-c …` an die App selbst (baupruefung.code_ausfuehren)
     env.update({k: str(v) for k, v in extra.items()})
     return env
 
@@ -92,13 +95,15 @@ def test_partner_modelle_gemeinsam(beide):
     assert p["hf_hoerer"] == bsb["hf_hoerer"] and p["hf_stimme"] == bsb["hf_stimme"]
 
 
-def test_partner_vorgaben_sparsam(beide):
-    _, p = beide
-    assert not p["eigen"] and not p["training"]                  # kein eigenes Modell der Firmen-App, kein Training
-    assert p["plaetze_64"] == 2 and p["plaetze_16"] == 1         # höchstens zwei Fragen gleichzeitig
-    assert not p["vorlesen"] and not p["vertonen"] and not p["heim_vorlesen"]   # Stimme aus, bis jemand sie einschaltet
+def test_partner_vorgaben_wie_die_firmen_app(beide):
+    """0.1.50: gleiche Vorgaben — einziger Unterschied ist das Training (und das daraus entstandene eigene Modell)."""
+    bsb, p = beide
+    assert not p["eigen"] and not p["training"]
+    for k in ("plaetze_64", "plaetze_16", "vorlesen", "vertonen", "heim_vorlesen"):
+        assert p[k] == bsb[k], k
 
 
+@pytest.mark.skipif(GEBAUT, reason="braucht die Quelle; der Bau prüft die fertige App mit --ausgabe")
 def test_ausgabe_aus_der_datei_im_buendel(tmp_path):
     """Der Bau legt ausgabe.txt neben das Modul — ohne Umgebungsvariable gilt sie."""
     kopie = tmp_path / "quelle"

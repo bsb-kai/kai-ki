@@ -80,22 +80,6 @@ class Protokoll:
         with self._sperre:
             self.laufend.pop(schluessel, None)
 
-    def je_aufgabe(self, jetzt: datetime | None = None) -> dict:
-        """Für Einstellungen → KAI (0.1.35): je Auftragsart aus KAI (lesen, chat, hoeren, sprechen) {heute, fehler (heute), zuletzt (ISO)} —
-        Chat und Heimnetz auf diesem Mac zählen nicht mit (Art „chat_mac“, „vorlesen_mac“). Ab 0.1.37 Sprechaufträge zusätzlich je Zweck
-        (`vorlesen`, `vertonen`); ältere Einträge ohne Zweck zählen als Vertonen (so hieß ein Auftrag ohne Zweck schon immer)."""
-        tag = (jetzt or datetime.now()).date().isoformat()
-        raus = {a: {"heute": 0, "fehler": 0, "zuletzt": None} for a in ("lesen", "chat", "hoeren", "sprechen", "vorlesen", "vertonen")}
-        with self._sperre:
-            eintraege = list(self.erledigt)
-        for e in eintraege:                          # neueste zuerst
-            if e.get("art") == "sprechen":
-                self._zaehlen(raus[e.get("zweck") if e.get("zweck") in ("vorlesen", "vertonen") else "vertonen"], e, tag)
-            r = raus.get(e.get("art"))
-            if r is not None:
-                self._zaehlen(r, e, tag)
-        return raus
-
     @staticmethod
     def _zaehlen(r: dict, e: dict, tag: str) -> None:
         z = str(e.get("zeit", ""))
@@ -113,22 +97,6 @@ class Protokoll:
         return {"anzahl": len(h), "tokens_ein": sum(e.get("tokens_ein", 0) for e in h),
                 "tokens_aus": sum(e.get("tokens_aus", 0) for e in h), "sekunden": sum(e.get("dauer_s", 0) for e in h),
                 "ton_s": sum(e.get("ton_s", 0) or 0 for e in h)}
-
-
-def aufgabe_text(stand: dict, jetzt: datetime | None = None) -> str:
-    """„heute 151 · zuletzt 10:45“ bzw. „heute 0 · zuletzt 04.12. 11:05“, dazu „· 2 Fehler“ (Ortszeit)."""
-    teile = [f"heute {zahl(stand.get('heute') or 0)}"]
-    z = stand.get("zuletzt")
-    if z:
-        try:
-            d = datetime.fromisoformat(z)
-            h = (jetzt or datetime.now()).date()
-            teile.append(f"zuletzt {d:%H:%M}" if d.date() == h else f"zuletzt {d:%d.%m.} {d:%H:%M}")
-        except ValueError:
-            pass
-    if stand.get("fehler"):
-        teile.append(f"{stand['fehler']} {'Fehler' if stand['fehler'] != 1 else 'Fehler'}")
-    return " · ".join(teile)
 
 
 def live_text(live: dict | None) -> str:

@@ -81,9 +81,9 @@ def test_anhalten_verwirft_den_rest():
 
 def test_fehler_im_sprecher_kommt_an():
     def erzeugen(text, messung):
-        raise sprecher_wahl.SprecherFehler(sprecher_wahl.AUS_TEXT)
+        raise sprecher_wahl.SprecherFehler("Stimme fehlt")
     r = satzweise(["A"], erzeugen, lambda w: None)
-    assert not r["ok"] and r["fehler"] == sprecher_wahl.AUS_TEXT and r["gesprochen"] == 0 and r["erster_ton_s"] is None
+    assert not r["ok"] and r["fehler"] == "Stimme fehlt" and r["gesprochen"] == 0 and r["erster_ton_s"] is None
 
 
 # ---------- Vorladen wirkt, Aufwärmen, Messung ----------
@@ -127,15 +127,21 @@ class Uhr:
         return self.t
 
 
-def wahl(monkeypatch, tmp_path, cfg, schnell=True, laden_s=0.0):
+AN = {"verbindungen": [{"kai_url": "https://kai.beispiel.de", "token": "t"}]}          # gekoppelt, Vorlesen für KAI ist an (Vorgabe)
+
+
+def wahl(monkeypatch, tmp_path, cfg=None, schnell=True, laden_s=0.0, ram=64):
+    """SprecherWahl mit Attrappen: w.gross = Qwen3-TTS, w.klein = Qwen3-TTS schnell (gewählt zum Vorlesen, wenn `schnell`)."""
+    from kai_ki import modelle
     monkeypatch.setattr(sprecher_wahl, "fehlt", lambda *a: [])
-    stand = {"da": schnell}
-    monkeypatch.setattr(sprecher_wahl, "schnell_da", lambda: stand["da"])
+    monkeypatch.setattr(modelle, "auf_dem_mac", lambda mid: True)
     monkeypatch.setattr(sprecher_qwen, "LOG", tmp_path / "log")
     gemeldet = []
-    w = SprecherWahl(cfg, ram_gb=16, uhr=Uhr(), melden=gemeldet.append)
-    w._qwen, w._schnell = Sprecher(laden_s), Sprecher(laden_s)
-    return w, stand, gemeldet
+    cfg = {**AN, "vertonungs_modell": "qwen-klon", "vorlese_modell": "qwen-schnell" if schnell else "qwen-klon", **(cfg or {})}
+    w = SprecherWahl(cfg, ram_gb=ram, uhr=Uhr(), melden=gemeldet.append)
+    w.gross, w.klein = Sprecher(laden_s), Sprecher(laden_s)
+    w._sprecher = {"qwen-klon": w.gross, "qwen-schnell": w.klein}
+    return w, gemeldet
 
 
 SprecherWahl = sprecher_wahl.SprecherWahl
@@ -149,75 +155,76 @@ def warten(bedingung, s=2.0):
 
 
 def test_vorladen_waermt_auf_und_erster_satz_wartet_nicht(monkeypatch, tmp_path):
-    w, _st, gemeldet = wahl(monkeypatch, tmp_path, {"vorlesen_vorladen": True})
+    w, gemeldet = wahl(monkeypatch, tmp_path)
     assert w.vorladen()
-    assert w._schnell.gestartet == 1 and w._schnell.gewaermt == 1          # nach dem Laden einmal stumm vorab gesprochen
+    assert w.klein.gestartet == 1 and w.klein.gewaermt == 1                 # nach dem Laden einmal stumm vorab gesprochen
     assert any("Stimme zum Vorlesen geladen" in m and "Aufwärmen" in m for m in gemeldet)
     m = {}
     w.sprechen("Erster Satz.", zweck="vorlesen", messung=m)
-    assert m == {} and w._schnell.gestartet == 1                            # bereit: kein Laden, keine Wartezeit
-    assert w.vorladen() and w._schnell.gewaermt == 1                        # zweites Vorladen tut nichts
+    assert m == {} and w.klein.gestartet == 1                               # bereit: kein Laden, keine Wartezeit
+    assert w.vorladen() and w.klein.gewaermt == 1                           # zweites Vorladen tut nichts
 
 
 def test_wer_waehrend_des_ladens_vorliest_wartet_und_das_steht_in_der_messung(monkeypatch, tmp_path):
-    w, _st, _g = wahl(monkeypatch, tmp_path, {"vorlesen_vorladen": True}, laden_s=0.3)
+    w, _g = wahl(monkeypatch, tmp_path, laden_s=0.3)
     t = w.vorladen_im_hintergrund()
     assert warten(lambda: w._laedt)
     m = {}
     w.sprechen("Satz.", zweck="vorlesen", messung=m)
     t.join(2)
-    assert m["laden_s"] > 0 and w._schnell.gestartet == 1                   # nicht zweimal geladen
+    assert m["laden_s"] > 0 and w.klein.gestartet == 1                      # nicht zweimal geladen
 
 
-def test_vorladen_beim_start_einschalten_und_modellwechsel(monkeypatch, tmp_path):
-    """„Stimme geladen halten“ an: abgleichen() lädt (so beim App-Start, nach dem Einschalten, jede Minute); wird die schnelle Variante
-    geladen, lädt sie; wird sie entfernt, lädt das große Modell und die schnelle wird beendet."""
-    w, st, _g = wahl(monkeypatch, tmp_path, {"vorlesen_vorladen": False}, schnell=False)
+def test_halten_nur_mit_vorlesen_und_genug_arbeitsspeicher():
+    """0.1.50: „Vorlesen an“ ersetzt „Stimme geladen halten“ — ab 24 GB bleibt sie geladen, darunter lädt sie bei Bedarf."""
+    h = sprecher_wahl.halten
+    assert h(AN, 64) and h(AN, 24) and not h(AN, 16) and not h(AN, None)
+    assert not h({**AN, "kai_aufgaben": {"vorlesen": False}}, 64) and not h({}, 64)            # nicht gekoppelt: niemand liest vor
+    assert h({"heimnetz": {"an": True}}, 64) and not h({"heimnetz": {"an": True, "vorlesen": False}}, 64) and not h({"heimnetz": {"an": False}}, 64)
+
+
+def test_abgleichen_laedt_beim_einschalten_und_folgt_der_wahl(monkeypatch, tmp_path):
+    w, _g = wahl(monkeypatch, tmp_path, {"kai_aufgaben": {"vorlesen": False}}, schnell=False)
     w.abgleichen(); time.sleep(0.05)
-    assert not w._qwen.bereit()                                              # aus → nichts geladen
-    w.cfg["vorlesen_vorladen"] = True
-    w.abgleichen()
-    assert warten(lambda: w._qwen.bereit() and w._qwen.aufgewaermt)          # eingeschaltet → großes Modell (keine schnelle da)
-    st["da"] = True; w.modelle_geaendert()
-    assert warten(lambda: w._schnell.bereit() and w._schnell.aufgewaermt)    # schnelle geladen → sie liest vor, vorgeladen
-    st["da"] = False; w.modelle_geaendert()
-    assert warten(lambda: not w._schnell.bereit())                           # entfernt → beendet; großes liest wieder vor
-    assert w._qwen.bereit()
+    assert not w.gross.bereit()                                             # Vorlesen aus → nichts geladen
+    w.cfg["kai_aufgaben"] = {"vorlesen": True}; w.abgleichen()
+    assert warten(lambda: w.gross.bereit() and w.gross.aufgewaermt)
+    w.cfg["vorlese_modell"] = "qwen-schnell"; w.abgleichen()                # anderes Modell gewählt → es lädt
+    assert warten(lambda: w.klein.bereit() and w.klein.aufgewaermt)
+    w.cfg["vorlese_modell"] = "qwen-klon"; w.abgleichen()
+    assert not w.klein.bereit() and w.gross.bereit()                        # abgelöst → sofort beendet
+
+
+def test_unter_24_gb_bei_bedarf_und_nach_15_minuten_frei(monkeypatch, tmp_path):
+    w, _g = wahl(monkeypatch, tmp_path, ram=16)
+    w.abgleichen(); time.sleep(0.05); assert not w.klein.bereit()
+    m = {}
+    w.sprechen("Antwort.", zweck="vorlesen", messung=m)
+    assert w.klein.bereit() and "laden_s" in m                              # beim ersten Vorlesen geladen
+    w.uhr.t += sprecher_wahl.FREIGABE_S - 1; w.abgleichen(); assert w.klein.bereit()
+    with w.klein.lock:                                                       # spricht gerade (anderer Weg) → nicht freigeben
+        w.uhr.t += 2; w.abgleichen(); assert w.klein.bereit()
+    w.abgleichen(); assert not w.klein.bereit()
+
+
+def test_erklaervideos_laden_immer_und_werden_wieder_frei(monkeypatch, tmp_path):
+    """Jeder Zweck hat sein Modell; Erklärvideos laufen auch, wenn Vorlesen überall aus ist. Kleiner Mac: nach 5 Minuten frei."""
+    w, gemeldet = wahl(monkeypatch, tmp_path, {"kai_aufgaben": {"vorlesen": False}})
+    w.sprechen("Erklärvideo-Satz.")                                         # ohne Zweck = vertonen
+    assert w.gross.texte == ["Erklärvideo-Satz."] and w.klein.texte == []
+    w.uhr.t += sprecher_wahl.FREIGABE_S - 1; assert not w.frei_geben() and w.gross.bereit()
+    w.uhr.t += 2; assert w.frei_geben() and not w.gross.bereit() and "freigegeben" in gemeldet[-1]
+    w.cfg["vertonungs_modell"] = "qwen-schnell"; w.sprechen("Film.")
+    assert w.klein.texte == ["Film."]
+    w2, _g = wahl(monkeypatch, tmp_path, ram=16)
+    w2.sprechen("Film."); w2.uhr.t += sprecher_wahl.FREIGABE_KLEIN_S + 1
+    assert w2.frei_geben() and not w2.gross.bereit()
 
 
 def test_neustart_der_app_laedt_wieder(monkeypatch, tmp_path):
-    """Nach einem Neustart ist der Speicher leer: ein neues Exemplar mit gemerktem „an“ lädt und wärmt wieder auf."""
-    cfg = {"vorlesen_vorladen": True}
-    w1, _st, _g = wahl(monkeypatch, tmp_path, cfg); w1.vorladen(); w1.stoppen()
-    w2, _st2, _g2 = wahl(monkeypatch, tmp_path, cfg)
-    assert sprecher_wahl.halten(cfg) and w2.vorladen() and w2._schnell.bereit() and w2._schnell.gewaermt == 1
-
-
-def test_vorlesen_ueberall_aus_haelt_die_stimme_nicht(monkeypatch, tmp_path):
-    """„Stimme geladen halten“ an, aber Vorlesen für KAI, im Chat und im Heimnetz aus → nicht gehalten, Speicher frei."""
-    cfg = {"vorlesen_vorladen": True, "kai_aufgaben": {"vorlesen": False}, "chat_vorlesen": False, "heimnetz": {"an": False}}
-    assert not sprecher_wahl.vorlesen_gebraucht(cfg) and not sprecher_wahl.halten(cfg)
-    w, _st, _g = wahl(monkeypatch, tmp_path, cfg)
-    w._schnell.starten()
-    w.abgleichen()
-    assert not w._schnell.bereit()
-    # irgendeines an → gehalten
-    for k, v in (("chat_vorlesen", True), ("heimnetz", {"an": True, "vorlesen": True}), ("kai_aufgaben", {"vorlesen": True})):
-        c = {**cfg, k: v}
-        assert sprecher_wahl.vorlesen_gebraucht(c) and sprecher_wahl.halten(c), k
-    assert not sprecher_wahl.vorlesen_gebraucht({**cfg, "heimnetz": {"an": True, "vorlesen": False}})
-
-
-def test_vertonen_bleibt_beim_grossen_modell_mit_fester_stimme(monkeypatch, tmp_path):
-    """Punkt 8: Vertonen unverändert — großes Modell (1.7B Base bf16), feste Männerstimme; das Tempo des Vorlesens ändert daran nichts."""
-    w, _st, _g = wahl(monkeypatch, tmp_path, {"vorlesen_vorladen": True})
-    w.vorladen()
-    w.sprechen("Erklärvideo-Satz.", zweck="vertonen")
-    assert w._qwen.texte == ["Erklärvideo-Satz."] and w._schnell.texte == []
-    assert sprecher_qwen.MODELL_KLON == "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
-    assert sprecher_wahl.FEST == {"sprecher": "qwen3", "eingebaut": "maennlich"}
-    from kai_ki.sprecher_qwen import QwenSprecher
-    assert QwenSprecher().modell == sprecher_qwen.MODELL_KLON
+    w1, _g = wahl(monkeypatch, tmp_path); w1.vorladen(); w1.stoppen()
+    w2, _g2 = wahl(monkeypatch, tmp_path); w2.abgleichen()
+    assert warten(lambda: w2.klein.bereit() and w2.klein.gewaermt == 1)
 
 
 def test_dienst_satz_und_aufwaermen_unveraendert():
@@ -283,8 +290,6 @@ def test_aktivitaet_je_zweck_und_messung(tmp_path, monkeypatch):
     p.beendet("T:3", {"von": "Test", "art": "sprechen", "ok": True, "dauer_s": 9})                    # alt, ohne Zweck → Vertonen
     p.beendet(None, {"von": "Chat (Mac)", "art": "vorlesen_mac", "ok": True, "dauer_s": 21.4, "laden_s": 0, "erster_ton_s": 2.6,
                      "stuecke": 4})
-    je = p.je_aufgabe()
-    assert je["vorlesen"]["heute"] == 1 and je["vertonen"]["heute"] == 2 and je["sprechen"]["heute"] == 3
     t = ergebnis_text(p.erledigt[0])
     assert "erster Ton nach 2,6 s" in t and "4 Sätze" in t and "Laden" not in t
     assert "Laden 12,5 s" in ergebnis_text(p.erledigt[3]) and "Vorlesen" in ergebnis_text(p.erledigt[3])

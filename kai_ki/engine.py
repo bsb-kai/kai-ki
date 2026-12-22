@@ -22,7 +22,7 @@ from pathlib import Path
 import requests
 
 from . import ausgabe, netzwache, pruefung, sperre
-from .einstellungen import GEMEINSAM, MODELLE, ORDNER, eigenes_modell, geladen_liste, geladen_merken
+from .einstellungen import GEMEINSAM, MODELLE, ORDNER, VORGABE_MODELL, eigenes_modell, geladen_liste, geladen_merken
 from .pruefung import PruefFehler
 
 # 0.1.49: Anschlüsse je Ausgabe (ausgabe.py) — Firmen-App 18737–18739 wie bisher, Partner-App eigene, beide laufen gleichzeitig
@@ -200,6 +200,18 @@ def teil_bytes(p: Path) -> int:
         return 0
 
 
+def teil_bytes_modell(key: str) -> int:
+    """Was von einem Antwortmodell schon im Modell-Ordner liegt (ganze Dateien und angefangene Stücke) — für die Platzprüfung."""
+    summe = 0
+    for d, (_sha, groesse) in (pruefung.dateien(key, MODELL_ORDNER) if key in pruefung.QUELLEN else {}).items():
+        p = pruefung.finden(key, d, MODELL_ORDNER) or MODELL_ORDNER / (pruefung.flach_name(key, d) + ".downloadInProgress")
+        try:
+            summe += min(p.stat().st_size, groesse)
+        except OSError:
+            pass
+    return summe
+
+
 def ordner_bytes(p: Path) -> int:
     """Was im Modell-Ordner liegt (auch halb geladene Dateien) — Verweise nicht doppelt zählen."""
     try:
@@ -210,7 +222,7 @@ def ordner_bytes(p: Path) -> int:
 
 def modell_bytes(key: str, ordner: Path | None = None) -> int:
     """0.1.38 (Peter 2026-12-09): nur die Dateien DIESES Modells im Modell-Ordner (fertige, halb geladene *.downloadInProgress und
-    sein Bildteil) — nicht den ganzen Ordner. Vorher maß die Anzeige den ganzen Ordner: lud unter „Modelle auf diesem Mac“ gleichzeitig
+    sein Bildteil) — nicht den ganzen Ordner. Vorher maß die Anzeige den ganzen Ordner: lud gleichzeitig
     ein anderes Modell (Qwen3.5 27B Q8, 29,5 GB), stand die Verbindung auf „Download 27,5 von ca. 6,6 GB“, obwohl Qwen3.5 9B längst
     vollständig da war. Eigenes Modell (-m): seine Datei."""
     ordner = ordner or MODELL_ORDNER
@@ -337,8 +349,7 @@ def parallel_plaetze(ram: int | None) -> int:
     wie bisher eine, ab 24 GB zwei, ab 40 GB (Mac mini 48/64 GB) vier. Mehr Fragen warten bei llama-server in der Schlange."""
     if not ram:
         return 1
-    n = 4 if ram >= 40 else 2 if ram >= 24 else 1
-    return min(n, ausgabe.A["plaetze_max"] or n)        # 0.1.49: Partner-Ausgabe höchstens 2 (Rücksicht auf die Firmen-App)
+    return 4 if ram >= 40 else 2 if ram >= 24 else 1
 
 
 def startschalter(quelle: list, plaetze: int, zusatz: list | None = None, port: int = PORT) -> list:
@@ -545,7 +556,7 @@ def entfernen(key: str) -> int:
 
 class Engine:
     def __init__(self, modell_key: str, melden=print, plaetze: int | None = None, port: int = PORT, pid_datei: Path = PID_DATEI):
-        self.modell_key = modell_key if modell_key in MODELLE else next(iter(MODELLE))
+        self.modell_key = modell_key if modell_key in MODELLE else VORGABE_MODELL
         self.standard_key = self.modell_key        # Grundeinstellung der App (0.1.40: Aufträge ohne „modell“ rechnen immer damit)
         self._nutzung = threading.Condition()      # Modellwechsel aus KAI: laufende Aufträge zu Ende, neue warten
         self._nutzer, self._wechselt = 0, False
@@ -607,6 +618,26 @@ class Engine:
             except Exception:  # noqa: BLE001 — der eigentliche Fehler geht an den Auftrag
                 pass
             raise
+
+    def standard_setzen(self, key: str) -> None:
+        """Anderes KI-Modell benutzen (0.1.50): laufende Aufträge rechnen zu Ende, dann startet das Rechenprogramm mit dem neuen Modell;
+        neue Aufträge warten so lange. Startet es nicht, arbeitet wieder das vorige und der Fehler geht an den Aufrufer."""
+        alt = self.standard_key
+        self.standard_key = key
+        try:
+            with self.benutzen(key):
+                pass
+        except BaseException:
+            self.standard_key = alt
+            raise
+
+    def mit_standard(self):
+        """Chat auf diesem Mac und im Heimnetz: immer mit dem gewählten KI-Modell (hat KAI kurz ein anderes getestet, erst zurück)."""
+        return self.benutzen(self.standard_key)
+
+    @property
+    def standard_name(self) -> str:
+        return MODELLE[self.standard_key]["name"]
 
     @property
     def modell_name(self) -> str:

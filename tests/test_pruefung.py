@@ -44,9 +44,8 @@ def test_jedes_download_modell_hat_feste_quelle():
 def test_testmodelle_nicht_vorgabe():
     M = einstellungen.MODELLE
     assert einstellungen.VORGABE_MODELL == "qwen35-9b"
-    for k, name in (("qwen4-35b-a3b", "Qwen4 35B-A3B (Test, neu)"), ("gemma4-31b", "Gemma 4 31B (Test, Dokumente)"),
-                    ("qwen38-27b", "Qwen3.8 27B (Test, Dokumente)")):
-        assert M[k]["name"] == name and "Test" in name and "empfohlen" not in name
+    for k, name in (("qwen4-35b-a3b", "Qwen4 35B"), ("gemma4-31b", "Gemma 4 31B"), ("qwen38-27b", "Qwen3.8 27B")):
+        assert M[k]["name"] == name and M[k]["text"].startswith("Test")
         assert M[k]["hf"].startswith("ggml-org/") and M[k]["ram"] >= 32 and M[k]["groesse"].startswith("ca.")
     q4 = pruefung.QUELLEN["qwen4-35b-a3b"]["dateien"]
     assert [d for d in q4 if "-of-" in d] == [f"Qwen4-35B-A3B-Q4_K_M-0000{i}-of-00003.gguf" for i in (1, 2, 3)]

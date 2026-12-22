@@ -4,3 +4,4 @@ dist/
 *.spec
 .venv/
 kai_ki/ausgabe.txt
+kai_ki/module.txt

@@ -30,23 +30,22 @@ def fenster(tmp_path, monkeypatch):
 
 
 def _nicht_gestaucht(f):
-    # 0.1.35: Einstellungen → Reiter „KAI“ (Verbindungen, Antwortmodell, Aufgaben mit „Alles anhalten/starten“)
+    k = f.kaiseite
     assert f.einst_reiter.currentIndex() == f.einst_index["kai"]
-    for name in ("adresse", "code", "koppeln_knopf", "entfernen_knopf", "modell", "speichern_knopf", "alles_knopf"):
-        w = getattr(f, name)
-        assert w.height() >= w.minimumSizeHint().height(), f"{name} gestaucht: {w.height()} < {w.minimumSizeHint().height()}"
+    for w in (k.adresse, k.code, k.koppeln_knopf, k.ab_knopf, k.alles_knopf, *k.schalter.values()):
+        assert w.height() >= w.minimumSizeHint().height(), f"gestaucht: {w.height()} < {w.minimumSizeHint().height()}"
 
 
 def test_koppeln_felder_breit_und_lesbar(fenster):
     f, app = fenster
+    f.kaiseite.neu_knopf.click(); app.processEvents()
     _nicht_gestaucht(f)
-    assert f.adresse.width() >= 350, f"KAI-Adresse zu schmal: {f.adresse.width()}"
-    assert f.code.width() == f.adresse.width()
+    assert f.kaiseite.adresse.width() >= 350 and f.kaiseite.code.width() == f.kaiseite.adresse.width()
 
 
 def test_kleines_fenster_scrollt_statt_zu_stauchen(fenster):
     f, app = fenster
-    f.resize(560, 480); app.processEvents()
+    f.kaiseite.neu_knopf.click(); f.resize(560, 480); app.processEvents()
     _nicht_gestaucht(f)
 
 
@@ -79,7 +78,7 @@ def test_start_mit_eigenem_chat_modell(tmp_path, monkeypatch):
     app.setQuitOnLastWindowClosed(False)
     from kai_ki.app import Fenster
     f = Fenster(); f.show(); app.processEvents()
-    assert f.chat_modell_key() == "qwen35-9b"   # das eigene Modell liegt nicht auf dem Mac → Modell des KAI-Dienstes
+    assert f.chat_engine().standard_key == "qwen35-9b"   # 0.1.50: der Chat benutzt immer das KI-Modell
     f.tray.hide(); f.hide(); f.deleteLater(); app.processEvents()
 
 
@@ -90,9 +89,9 @@ def test_ohne_aufraeumen_mit_version_und_zwei_mikrofonen(fenster):
     f, app = fenster
     r = f.centralWidget()
     assert "Aufräumen" not in [r.tabText(i) for i in range(r.count())]
-    assert f.version_karte.knopf.text() == "Nach neuer Version suchen"
+    assert f.allgemein.version.knopf.text() == "Nach neuer Version suchen"
     assert hasattr(f.chat, "diktat") and f.chat.mikro.toolTip().startswith("Genau diktieren")
-    assert f.chat.diktat.isVisibleTo(f.chat) == (f.chat.mikro_an() and sys.platform == "darwin")
+    assert f.chat.diktat.isVisibleTo(f.chat) == (sys.platform == "darwin")
 
 
 def test_postfach_reste_aus_schluesselbund(tmp_path):

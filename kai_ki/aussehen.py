@@ -14,14 +14,14 @@ FARBEN = {
         "primaer": "#1F6E5C", "primaer_hover": "#154E41", "primaer_text": "#FFFFFF", "primaer_weich": "#DCEBE4",
         "gruen": "#3F7A45", "rot": "#A8402A", "gelb": "#7A5512", "blau": "#2F6083",
         # weiche Töne für Plaketten und Rollen (KAI --tone-*-bg), Knopf der Schalter
-        "gruen_weich": "#E1EEE0", "gelb_weich": "#F1E6D2", "rot_weich": "#F3DED7", "blau_weich": "#DCE7EE", "schalterknopf": "#FFFFFF",
+        "gruen_weich": "#E1EEE0", "gelb_weich": "#F1E6D2", "rot_weich": "#F3DED7", "blau_weich": "#DCE7EE", "schalter_aus": "#9B9A8C", "partner": "#7B3F9A",
     },
     "dunkel": {
         "bg": "#101613", "leiste": "#0C110F", "flaeche": "#161D1A", "flaeche2": "#212B26", "flaeche3": "#2A3530",
         "linie": "#2B342E", "linie_stark": "#3A453D", "text": "#ECE8DC", "leise": "#AFB7AC", "blass": "#71786F",
         "primaer": "#54BC9F", "primaer_hover": "#7ACDB4", "primaer_text": "#10241D", "primaer_weich": "#1D3B33",
         "gruen": "#7DBE84", "rot": "#E08A73", "gelb": "#D9AE5F", "blau": "#7FB1D6",
-        "gruen_weich": "#20341F", "gelb_weich": "#3A2E17", "rot_weich": "#3A211B", "blau_weich": "#1C2E38", "schalterknopf": "#ECE8DC",
+        "gruen_weich": "#20341F", "gelb_weich": "#3A2E17", "rot_weich": "#3A211B", "blau_weich": "#1C2E38", "schalter_aus": "#9B9A8C", "partner": "#CFA0E6",
     },
 }
 MODI = ("hell", "system", "dunkel")
@@ -134,6 +134,7 @@ def stylesheet(n: str) -> str:
     QScrollArea {{ border: none; }}
     QWidget#seitenleiste {{ background: {c['leiste']}; border-right: 1px solid {c['linie']}; }}
     QLabel#marke {{ font-size: 17px; font-weight: 700; color: {c['text']}; }}
+    QLabel#marke[partner="true"] {{ color: {c['partner']}; }}
     QLabel#marke_klein {{ color: {c['blass']}; font-size: 11px; }}
     QListWidget#nav {{ background: transparent; border: none; outline: none; font-size: 14px; }}
     QListWidget#nav::item {{ padding: 7px 10px; margin: 1px 8px; border-radius: 8px; color: {c['text']}; }}
@@ -182,6 +183,12 @@ def stylesheet(n: str) -> str:
     QComboBox {{ padding-right: 26px; }}
     QComboBox::drop-down {{ border: none; width: 24px; subcontrol-origin: padding; subcontrol-position: center right; }}
     QComboBox::down-arrow {{ image: url("{pfeil}"); width: 12px; height: 12px; }}
+    QRadioButton {{ spacing: 6px; }}
+    QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 9px; border: 1px solid {c['linie_stark']}; background: {c['flaeche']}; }}
+    QRadioButton::indicator:hover {{ border-color: {c['primaer']}; }}
+    QRadioButton::indicator:checked {{ border: 1px solid {c['primaer']};
+        background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 {c['primaer']}, stop:0.55 {c['primaer']}, stop:0.62 {c['flaeche']}, stop:1 {c['flaeche']}); }}
+    QRadioButton::indicator:disabled {{ border-color: {c['linie']}; background: {c['flaeche3']}; }}
     QComboBox:disabled {{ color: {c['blass']}; }}
     QComboBox QAbstractItemView {{ background: {c['flaeche']}; border: 1px solid {c['linie']}; selection-background-color: {c['flaeche3']};
                    selection-color: {c['text']}; outline: none; }}
@@ -209,6 +216,7 @@ def stylesheet(n: str) -> str:
     QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
     QScrollBar::handle:horizontal {{ background: {c['linie_stark']}; border-radius: 4px; min-width: 28px; }}
     QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; width: 0; height: 0; }}
+    QLabel#e_klein {{ color: {c['leise']}; }}
     QLabel[ton="leise"], QPushButton[ton="leise"] {{ color: {c['leise']}; }}
     QLabel[ton="gruen"] {{ color: {c['gruen']}; }}
     QLabel[ton="rot"] {{ color: {c['rot']}; }}
@@ -219,6 +227,33 @@ def stylesheet(n: str) -> str:
     QToolButton[modus]:hover {{ background: {c['flaeche3']}; }}
     QToolButton[modus][an="true"] {{ background: {c['flaeche']}; border: 1px solid {c['linie']}; }}
     QLabel#statuspunkt {{ font-size: 15px; }}
+    /* ---- Einstellungen (0.1.50, Klick-Dummy): Reiter, Karten, Zeilen ---- */
+    QLabel#e_seitentitel {{ font-size: 28px; font-weight: 700; }}
+    QPushButton#e_reiter {{ border: none; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 9px 16px;
+                   font-size: 16px; font-weight: 400; color: {c['leise']}; }}
+    QPushButton#e_reiter:hover {{ color: {c['text']}; }}
+    QPushButton#e_reiter:checked {{ border: none; border-bottom: 3px solid {c['primaer']}; background: transparent; color: {c['text']}; font-weight: 700; }}
+    QFrame#e_karte {{ background: {c['flaeche']}; border: 1px solid {c['linie']}; border-radius: 12px; }}
+    QFrame#e_reihe {{ background: transparent; border: none; }}
+    QFrame#e_reihe[linie="true"] {{ border-top: 1px solid {c['linie']}; }}
+    QLabel#e_titel {{ font-size: 17px; font-weight: 700; }}
+    QLabel#e_zeile[ton="gruen"] {{ color: {c['primaer']}; }}
+    QLabel#e_zeile {{ font-size: 16px; }}
+    QLabel#e_zeile[fett="true"], QLabel#e_fett {{ font-size: 16px; font-weight: 600; }}
+    QLabel#e_klein {{ font-size: 14px; }}
+    QLabel#e_klein[ton="rot"] {{ color: {c['rot']}; }}
+    QLabel#e_gross {{ font-size: 21px; font-weight: 700; }}
+    QPushButton#e_knopf {{ font-size: 16px; font-weight: 400; min-height: 26px; padding: 8px 16px; border: 1px solid {c['linie']}; border-radius: 9px; }}
+    QPushButton#e_knopf[primaer="true"] {{ font-weight: 600; border-color: {c['primaer']}; }}
+    QPushButton#e_knopf[ton="rot"] {{ color: {c['rot']}; }}
+    QPushButton#e_knopf:focus {{ border: 1px solid {c['primaer']}; }}
+    QLineEdit#e_feld {{ font-size: 16px; min-height: 26px; padding: 8px 12px; border: 1px solid {c['linie']}; border-radius: 9px; background: {c['bg']}; }}
+    QLineEdit#e_feld:focus {{ border: 1px solid {c['primaer']}; }}
+    QRadioButton#e_radio {{ font-size: 16px; spacing: 10px; }}
+    QRadioButton#e_radio::indicator {{ width: 20px; height: 20px; border-radius: 11px; }}
+    QProgressBar#e_balken {{ background: {c['flaeche3']}; border-radius: 6px; }}
+    QProgressBar#e_balken::chunk {{ border-radius: 6px; }}
+    QDialog#e_dialog {{ background: {c['flaeche']}; }}
     /* ---- Aufräumen (0.1.34, Klick-Dummy 05.12.2026): Quelle, Schritte, Karten, Rollen, Kacheln, Gruppen, Leiste unten ---- */
     QLabel#auf_untertitel {{ color: {c['leise']}; font-size: 13px; }}
     QFrame#quellleiste {{ background: {c['flaeche2']}; border: 1px solid {c['linie']}; border-radius: 10px; }}
@@ -341,14 +376,6 @@ class _KeinWischen(QObject):
 
 _wischfilter: list = []
 _stil: list = []
-
-
-def kein_wischen(*felder) -> None:
-    """Wischen über diese Zahlenfelder scrollt die Seite statt den Wert zu ändern (Auswahlfelder erledigt KaiStil)."""
-    if not _wischfilter:
-        _wischfilter.append(_KeinWischen(QApplication.instance()))
-    for f in felder:
-        f.installEventFilter(_wischfilter[0])
 
 
 def anwenden(app, modus: str) -> str:

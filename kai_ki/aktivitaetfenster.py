@@ -300,7 +300,7 @@ class AktivitaetFenster(QWidget):
             offen = v.get("offen")
             wartet = "" if offen is None else (" · nichts wartet" if offen == 0 else f" · wartet in KAI: {offen} Auftrag" + ("" if offen == 1 else "e"))
             zeilen.append(f"<span style='color:{farbe('gruen')}'>●</span> <b>{html.escape(v['name'])}</b> – verbunden · {kontakt}{wartet}")
-        self.verbindung_text.setText("<br>".join(zeilen) if zeilen else "Noch nicht mit KAI gekoppelt (Einstellungen → Geräte).")
+        self.verbindung_text.setText("<br>".join(zeilen) if zeilen else "Noch nicht mit KAI gekoppelt (Einstellungen → KAI).")
 
     def auffrischen(self):
         self.laufend_zeigen()
