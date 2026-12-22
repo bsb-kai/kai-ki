@@ -206,7 +206,8 @@ class SprecherWahl:
     def abgleichen(self) -> None:
         """Nach jeder Änderung (Vorlesen umgeschaltet, anderes Modell) und jede Minute: laden, was gehalten werden soll, sonst freigeben."""
         self.frei_geben()
-        if self.halten and not self.bereit() and not self._vorlade_sperre.locked() \
+        # lädt gerade DIESES Modell: nichts tun. Lädt noch ein anderes (eben umgeschaltet), kommt dieses gleich danach dran.
+        if self.halten and not self.bereit() and self.modell_id("vorlesen") not in self._laedt \
                 and not (self._fehler and self.uhr() - self._fehler_um < 600):      # ging eben nicht: nicht jede Minute erneut
             self.vorladen_im_hintergrund()
 

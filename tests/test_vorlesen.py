@@ -195,6 +195,14 @@ def test_abgleichen_laedt_beim_einschalten_und_folgt_der_wahl(monkeypatch, tmp_p
     assert not w.klein.bereit() and w.gross.bereit()                        # abgelöst → sofort beendet
 
 
+def test_umschalten_waehrend_die_stimme_noch_laedt(monkeypatch, tmp_path):
+    """Mitten im Laden ein anderes Modell gewählt: das neue lädt gleich danach, nicht erst mit dem nächsten Abgleich (Probebau 22.12.)."""
+    w, _g = wahl(monkeypatch, tmp_path, schnell=False, laden_s=0.3)
+    w.abgleichen(); assert warten(lambda: "qwen-klon" in w._laedt)
+    w.cfg["vorlese_modell"] = "qwen-schnell"; w.abgleichen()
+    assert warten(lambda: w.klein.bereit() and w.klein.aufgewaermt, 5) and w.klein.gestartet == 1
+
+
 def test_unter_24_gb_bei_bedarf_und_nach_15_minuten_frei(monkeypatch, tmp_path):
     w, _g = wahl(monkeypatch, tmp_path, ram=16)
     w.abgleichen(); time.sleep(0.05); assert not w.klein.bereit()
