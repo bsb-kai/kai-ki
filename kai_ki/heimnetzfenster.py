@@ -253,9 +253,9 @@ class HeimnetzGruppe(QGroupBox):
         z = QWidget(); h = QHBoxLayout(z); h.setContentsMargins(0, 0, 0, 0)
         self.port = QSpinBox(); self.port.setRange(1024, 65535); self.port.setValue(self.e["port"]); self.port.setMinimumWidth(90)
         kein_wischen(self.port)
-        self.port.setToolTip("Anschluss der Chat-Seite (Vorgabe 8080); gilt nach dem Verlassen des Feldes")
+        self.port.setToolTip(f"Anschluss der Chat-Seite (Vorgabe {heimnetz.VORGABE['port']}); gilt nach dem Verlassen des Feldes")
         self.port.editingFinished.connect(self.port_gesetzt)
-        pl = QLabel("Vorgabe 8080 — nur ändern, wenn ein anderes Programm ihn belegt."); ton(pl, "leise"); pl.setWordWrap(True)
+        pl = QLabel(f"Vorgabe {heimnetz.VORGABE['port']} — nur ändern, wenn ein anderes Programm ihn belegt."); ton(pl, "leise"); pl.setWordWrap(True)
         h.addWidget(self.port); h.addWidget(pl, 1)
         self.reihe("Anschluss", z)
 

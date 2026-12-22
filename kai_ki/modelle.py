@@ -9,9 +9,10 @@ import threading
 import time
 from pathlib import Path
 
-from . import engine, netzwache
+from . import ausgabe, engine, netzwache, sperre
 from .einstellungen import MODELLE, geladen_liste, geladen_merken, modelle_verfuegbar
 
+GEMEINSAM_TEXT = engine.GEMEINSAM_TEXT        # 0.1.49: Partner-Ausgabe entfernt keine gemeinsamen Dateien
 TTS_GB = 4.5                         # Qwen3-TTS 1.7B bf16 je Modell (Hugging Face, mlx-community, gut 4,5 GB)
 SCHNELL_GB = 2.0                     # Qwen3-TTS 0.6B 8 bit samt Sprach-Tokenizer (Hugging Face, mlx-community, 1,99 GB)
 
@@ -66,13 +67,13 @@ def auf_dem_mac(mid: str) -> bool:
 def _da(mid: str) -> bool:
     if mid in QWEN_REPO:
         from . import sprecher_qwen as q
-        return q.MARKE.exists() and _hf_da(q.QWEN / "hf", qwen_repo(mid))
+        return q.MARKE.exists() and _hf_da(q.HF, qwen_repo(mid))
     if mid == "chatterbox":
         from . import umgebung
         return umgebung.chatterbox_da()
     if mid == "whisper":
         from . import hoerer as h
-        return h.MARKE.exists() and _hf_da(h.HOERER / "hf", h.MODELL)
+        return h.MARKE.exists() and _hf_da(h.HF, h.MODELL)
     return False
 
 
@@ -93,7 +94,7 @@ def passt(e: dict, ram: int | None) -> bool:
 def parallel_passt(kai_key: str, chat_key: str, ram: int | None) -> bool:
     """Darf der Chat ein EIGENES Antwort-Modell neben dem des KAI-Dienstes laufen lassen? Beide Modelle + 14 GB für Fragen,
     Sprecher und System — auf dem MacBook Air (16 GB) nie, auf dem Mac mini (64 GB) meist."""
-    if not ram:
+    if not ram or ausgabe.PARTNER:     # 0.1.49: Partner-Ausgabe nur EIN Antwortmodell (Speicher bleibt der Firmen-App)
         return False
     gb = lambda k: (MODELLE.get(k, {}).get("bytes") or 0) / 1e9  # noqa: E731
     ram_chat = MODELLE.get(chat_key, {}).get("ram") or 0
@@ -165,14 +166,16 @@ def laden(mid: str, fortschritt=lambda text, prozent: None, halt: threading.Even
     elif mid in QWEN_REPO:
         from . import sprecher_qwen as q
         q.einrichten(melden)
-        _snapshot(q.PYTHON, q.QWEN / "hf", qwen_repo(mid), fortschritt, SCHNELL_GB if mid == "qwen-schnell" else TTS_GB, halt,
-                  q.QWEN / "laden.log")
-        q.gewichte_pruefen(q.QWEN / "hf", qwen_repo(mid))      # 0.1.40: feste SHA-256, sonst gilt es nicht als geladen
+        with sperre.laden(q.HF, halt=halt, warten=lambda: fortschritt("Die andere KAI-KI-App lädt gerade — wartet …", None)):
+            _snapshot(q.PYTHON, q.HF, qwen_repo(mid), fortschritt, SCHNELL_GB if mid == "qwen-schnell" else TTS_GB, halt,
+                      q.QWEN / "laden.log")
+        q.gewichte_pruefen(q.HF, qwen_repo(mid))      # 0.1.40: feste SHA-256, sonst gilt es nicht als geladen
     elif mid == "whisper":
         from . import hoerer as h
         h.einrichten(melden)
-        _snapshot(h.PYTHON, h.HOERER / "hf", h.MODELL, fortschritt, 1.6, halt, h.HOERER / "laden.log")
-        h.gewichte_pruefen(h.HOERER / "hf", h.MODELL)
+        with sperre.laden(h.HF, halt=halt, warten=lambda: fortschritt("Die andere KAI-KI-App lädt gerade — wartet …", None)):
+            _snapshot(h.PYTHON, h.HF, h.MODELL, fortschritt, 1.6, halt, h.HOERER / "laden.log")
+        h.gewichte_pruefen(h.HF, h.MODELL)
     else:                                         # auch „chatterbox“: wird nicht mehr benutzt, nur noch entfernt (0.1.35)
         raise ValueError(f"Unbekanntes Modell: {mid}")
     geladen_merken(mid)
@@ -180,6 +183,8 @@ def laden(mid: str, fortschritt=lambda text, prozent: None, halt: threading.Even
 
 def entfernen(mid: str) -> int:
     """Modell vom Mac löschen → freigegebene Bytes. Ob es gerade benutzt wird, prüft der Aufrufer."""
+    if ausgabe.PARTNER and mid != "chatterbox":
+        raise engine.EngineFehler(GEMEINSAM_TEXT)
     if mid.startswith("llm:"):
         return engine.entfernen(mid[4:])
     geladen_merken(mid, False)
@@ -190,13 +195,13 @@ def entfernen(mid: str) -> int:
         return n
     if mid in QWEN_REPO:
         from . import sprecher_qwen as q
-        return weg(q.QWEN / "hf" / "hub" / ("models--" + qwen_repo(mid).replace("/", "--")))
+        return weg(q.HF / "hub" / ("models--" + qwen_repo(mid).replace("/", "--")))
     if mid == "chatterbox":                       # ganz: Modell, eigene Umgebung, Marke, Protokoll, nur-eigene Pakete (umgebung.py)
         from . import umgebung
         return umgebung.chatterbox_entfernen()
     if mid == "whisper":
         from . import hoerer as h
-        return weg(h.HOERER / "hf" / "hub" / ("models--" + h.MODELL.replace("/", "--")))
+        return weg(h.HF / "hub" / ("models--" + h.MODELL.replace("/", "--")))
     return 0
 
 

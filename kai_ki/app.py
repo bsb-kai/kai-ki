@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QGridLayout, QGr
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QSystemTrayIcon, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import __version__
+from . import __version__, ausgabe
 from .arbeiter import Arbeiter
 from .aussehen import MODI, anwenden as aussehen_anwenden, primaer, symbol, ton
 from .aktivitaet import Protokoll
@@ -71,7 +71,9 @@ class Hauptbereich(QWidget):
         self.leiste.setAttribute(Qt.WA_StyledBackground, True)
         lv = QVBoxLayout(self.leiste); lv.setContentsMargins(8, 18, 8, 10); lv.setSpacing(6)
         kopf = QHBoxLayout(); kopf.setSpacing(6)
-        marke = QLabel("KAI KI"); marke.setObjectName("marke")
+        marke = QLabel(ausgabe.NAME); marke.setObjectName("marke")
+        if ausgabe.PARTNER:     # 0.1.49: oben klar „Partner“, damit niemand die beiden Apps verwechselt
+            marke.setStyleSheet(f"color: {ausgabe.A['farbe']};")
         stand = QLabel(version); stand.setObjectName("marke_klein")
         kopf.addSpacing(12); kopf.addWidget(marke); kopf.addWidget(stand, 0, Qt.AlignBottom); kopf.addStretch()
         lv.addLayout(kopf); lv.addSpacing(12)
@@ -274,8 +276,8 @@ class AutostartGruppe(QGroupBox):
 
     def zeichnen(self) -> None:
         an = autostart.ist_an()
-        self.text.setText("An: KAI KI startet nach jeder Anmeldung an diesem Mac von selbst (ab der nächsten Anmeldung)." if an else
-                          "Aus: KAI KI startet nur, wenn jemand die App öffnet.")
+        self.text.setText(f"An: {ausgabe.NAME} startet nach jeder Anmeldung an diesem Mac von selbst (ab der nächsten Anmeldung)." if an else
+                          f"Aus: {ausgabe.NAME} startet nur, wenn jemand die App öffnet.")
 
 
 class StimmeGruppe(QGroupBox):
@@ -346,7 +348,7 @@ class StimmeGruppe(QGroupBox):
 class Fenster(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"KAI KI {__version__}")
+        self.setWindowTitle(f"{ausgabe.NAME} {__version__}")
         self.cfg = laden()
         # mehrere Verbindungen (Peter 2026-11-18: „Test und Produktion anbinden“) — je Verbindung ein Ablauf,
         # Modell, Sprecher und Hörer gibt es nur einmal auf dem Mac
@@ -534,7 +536,8 @@ class Fenster(QMainWindow):
         reiter.stapel.currentChanged.connect(lambda i: i == self.aktivitaet_seite and self.mac_messen())
         # „Training“ (Weg 3, Peter 2026-11-18: Training-Zip in die App, gut für Laien): einrichten, Daten aus KAI holen, trainieren
         self.training = TrainingFenster(self.cfg, self.laeuft, self.anhalten, self.modell_verwenden)
-        reiter.addTab(seite("Training", "Das Modell mit Beispielen aus KAI nachtrainieren — auf diesem Mac.", self.training), "Training", "training")
+        if ausgabe.TRAINING:      # 0.1.49: in der Partner-Ausgabe kein Training (Daten der Partner nie ins Training)
+            reiter.addTab(seite("Training", "Das Modell mit Beispielen aus KAI nachtrainieren — auf diesem Mac.", self.training), "Training", "training")
         # „Aufräumen“ ist ab 0.1.48 entfernt (Peter 19.12.: macht jetzt Protokoll KI beim Chef) — Reste im Schlüsselbund weg
         try:
             from . import postfach_reste
@@ -559,7 +562,7 @@ class Fenster(QMainWindow):
 
         self.tray = QSystemTrayIcon(punkt(STATUS_FARBE["aus"]), self)
         menu = QMenu(); a1 = QAction("Fenster öffnen", self); a1.triggered.connect(self.zeigen); a2 = QAction("Beenden", self); a2.triggered.connect(self.beenden)
-        menu.addAction(a1); menu.addAction(a2); self.tray.setContextMenu(menu); self.tray.setToolTip("KAI KI"); self.tray.show()
+        menu.addAction(a1); menu.addAction(a2); self.tray.setContextMenu(menu); self.tray.setToolTip(ausgabe.NAME); self.tray.show()
         if self.cfg["verbindungen"]:
             self.starten()
         # Stimme: „Stimme geladen halten“ an (und irgendwo Vorlesen an) = gleich im Hintergrund laden und aufwärmen; aus = nur Vertonen
@@ -976,7 +979,7 @@ class Fenster(QMainWindow):
         if self.cfg["verbindungen"]:
             self.starten()
         name = MODELLE.get(gewaehlt, {}).get("name", gewaehlt)
-        self.tray.showMessage("KAI KI", f"Modell gewählt: {name}", QSystemTrayIcon.Information, 3000)
+        self.tray.showMessage(ausgabe.NAME, f"Modell gewählt: {name}", QSystemTrayIcon.Information, 3000)
 
     def laeuft(self) -> bool:
         return any(a.is_alive() for a in self.ablaeufe)
@@ -1049,7 +1052,7 @@ class Fenster(QMainWindow):
 
     def closeEvent(self, ev):          # Fenster schließen = im Hintergrund weiterarbeiten
         ev.ignore(); self.hide()
-        self.tray.showMessage("KAI KI", "Läuft im Hintergrund weiter (Symbol oben in der Menüleiste).", QSystemTrayIcon.Information, 3000)
+        self.tray.showMessage(ausgabe.NAME, "Läuft im Hintergrund weiter (Symbol oben in der Menüleiste).", QSystemTrayIcon.Information, 3000)
 
     # ---------- Rückmeldungen ----------
     def meldung(self, text: str):
@@ -1080,19 +1083,27 @@ class Fenster(QMainWindow):
         self.status.setText(text)
         # kein Ablauf mehr (Fehler beim Start): „Alles starten“ anbieten
         self.alles_knopf.setText("Alles anhalten" if laeuft or getattr(self, "_start_nach_laden", None) else "Alles starten")
-        self.tray.setIcon(punkt(farbe)); self.tray.setToolTip(f"KAI KI – {text}")
+        self.tray.setIcon(punkt(farbe)); self.tray.setToolTip(f"{ausgabe.NAME} – {text}")
         self.reiter.stand_setzen(text, farbe)
         self.verbindungen_zeigen()
 
 
 def main():
     if "--update-pruefen" in sys.argv:             # Bau-Prüfung (Peter 19.12.): erreicht „Nach neuer Version suchen“ GitHub in der FERTIGEN App?
-        from .aktualisieren import neueste
-        print("Update-Prüfung: ok", neueste()["version"])
+        from .aktualisieren import bau_pruefen
+        print(bau_pruefen())
+        return
+    if "--ausgabe" in sys.argv:                    # Bau-Prüfung (0.1.49): welche Ausgabe steckt im Bündel, welche Ordner/Anschlüsse
+        import json
+        from . import einstellungen, engine, heimnetz
+        print(json.dumps({"ausgabe": ausgabe.KEY, "name": ausgabe.NAME, "kennung": ausgabe.KENNUNG, "ordner": str(einstellungen.ORDNER),
+                          "gemeinsam": str(einstellungen.GEMEINSAM), "ports": [engine.PORT, engine.PORT_CHAT, engine.PORT_LADEN,
+                                                                               heimnetz.VORGABE["port"]],
+                          "launchagent": autostart.KENNUNG, "training": ausgabe.TRAINING}, ensure_ascii=False))
         return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setApplicationDisplayName("KAI KI")
+    app.setApplicationDisplayName(ausgabe.NAME)
     f = Fenster(); f.show()
     app.aboutToQuit.connect(f.beim_beenden)    # Cmd+Q / Abmelden: Rechenprogramm, Heimnetz und Stimme mit beenden (liefen sonst weiter)
     sys.exit(app.exec())

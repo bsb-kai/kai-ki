@@ -30,6 +30,7 @@ jeweiligen Sprechers (QwenSprecher.lock) — je Modell nacheinander. Chatterbox 
 import threading
 import time
 
+from . import ausgabe
 from .umgebung import SprecherFehler
 
 FEST = {"sprecher": "qwen3", "eingebaut": "maennlich"}
@@ -72,7 +73,7 @@ def kai_aufgaben(cfg: dict) -> dict:
     also auf einem neuen Mac an). Bis 0.1.36 gab es EINEN Schalter „Vorlesen / Vertonen“ (`sprechen`): dessen Stand gilt für beide, bis
     einer der neuen Schalter einmal umgelegt ist."""
     a = cfg.get("kai_aufgaben") if isinstance(cfg.get("kai_aufgaben"), dict) else {}
-    alt = a.get("sprechen", True) is not False
+    alt = a.get("sprechen", ausgabe.VORLESEN_VORGABE) is not False      # 0.1.49: Partner-Ausgabe Vorgabe aus
     return {k: (a.get(k, alt if k in ("vorlesen", "vertonen") else True) is not False) for k in KAI_AUFGABEN}
 
 
@@ -80,8 +81,8 @@ def vorlesen_gebraucht(cfg: dict) -> bool:
     """Kann überhaupt jemand vorlesen lassen? Vorlesen für KAI, Vorlesen im Chat der App oder Vorlesen im Heimnetz (eingeschaltet und
     der Chat im Heimnetz läuft). Sind alle aus, muss die Vorlesestimme nicht geladen bleiben."""
     h = cfg.get("heimnetz") if isinstance(cfg.get("heimnetz"), dict) else {}
-    return (kai_aufgaben(cfg)["vorlesen"] or cfg.get("chat_vorlesen", True) is not False
-            or (bool(h.get("an")) and h.get("vorlesen", True) is not False))
+    return (kai_aufgaben(cfg)["vorlesen"] or cfg.get("chat_vorlesen", ausgabe.VORLESEN_VORGABE) is not False
+            or (bool(h.get("an")) and h.get("vorlesen", ausgabe.VORLESEN_VORGABE) is not False))
 
 
 def halten(cfg: dict) -> bool:

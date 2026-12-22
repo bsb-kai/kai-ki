@@ -11,13 +11,14 @@ import threading
 import time
 from pathlib import Path
 
-from .einstellungen import ORDNER
+from .einstellungen import GEMEINSAM, ORDNER
 from . import netzwache
 from .umgebung import UV_ENV, antwort_lesen, ordner_bytes, uv_holen
 
 PAKET = "mlx-whisper==0.4.3"
 MODELL = "mlx-community/whisper-large-v3-turbo"
 HOERER = ORDNER / "hoerer"
+HF = GEMEINSAM / "hoerer" / "hf"        # 0.1.49: Gewichte gemeinsam mit der anderen Ausgabe (Umgebung bleibt je App)
 UMGEBUNG = HOERER / "umgebung"
 PYTHON = UMGEBUNG / "bin" / "python"
 MARKE = HOERER / f"eingerichtet-{PAKET.split('==')[1]}"
@@ -99,9 +100,9 @@ class Hoerer:
             raise HoererFehler("Die Spracherkennung (Whisper) liegt noch nicht auf diesem Mac — unter Einstellungen → Allgemein → "
                                "„Modelle auf diesem Mac“ laden.")
         einrichten(fortschritt)
-        gewichte_pruefen(HOERER / "hf", MODELL)          # 0.1.40: feste SHA-256 (pruefung.SPRACH_QUELLEN)
+        gewichte_pruefen(HF, MODELL)          # 0.1.40: feste SHA-256 (pruefung.SPRACH_QUELLEN)
         skript = HOERER / "dienst.py"; skript.write_text(DIENST, "utf-8")
-        env = netzwache.kind_env({**os.environ, "HF_HOME": str(HOERER / "hf"), "TOKENIZERS_PARALLELISM": "false"}, teil="Hörer")
+        env = netzwache.kind_env({**os.environ, "HF_HOME": str(HF), "TOKENIZERS_PARALLELISM": "false"}, teil="Hörer")
         log = open(LOG, "a", encoding="utf-8")
         self.proc = subprocess.Popen([str(PYTHON), str(skript), MODELL], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, env=env, bufsize=1)
         beginn, stopp = time.time(), threading.Event()
@@ -118,7 +119,7 @@ class Hoerer:
             self.stoppen()
             raise HoererFehler("Spracherkennung startet nicht: " + _log_ende(600))
         try:                                      # auch was der Dienst eben selbst geladen hat, muss stimmen
-            gewichte_pruefen(HOERER / "hf", MODELL)
+            gewichte_pruefen(HF, MODELL)
         except HoererFehler:
             self.stoppen()
             raise
@@ -151,7 +152,7 @@ class Hoerer:
 def modell_da() -> bool:
     """Liegt Whisper im Zwischenspeicher des Hörers (refs/main → Stand)? Nur dann startet der Dienst (ohne Netz)."""
     from . import pruefung
-    return pruefung.hub_snapshot(HOERER / "hf", MODELL) is not None
+    return pruefung.hub_snapshot(HF, MODELL) is not None
 
 
 def gewichte_pruefen(hf_home, repo: str, nur_wenn_da: bool = False) -> None:

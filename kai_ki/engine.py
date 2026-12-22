@@ -21,23 +21,29 @@ from pathlib import Path
 
 import requests
 
-from . import netzwache, pruefung
-from .einstellungen import MODELLE, ORDNER, eigenes_modell, geladen_liste, geladen_merken
+from . import ausgabe, netzwache, pruefung, sperre
+from .einstellungen import GEMEINSAM, MODELLE, ORDNER, eigenes_modell, geladen_liste, geladen_merken
 from .pruefung import PruefFehler
 
-PORT = 18737
+# 0.1.49: Anschlüsse je Ausgabe (ausgabe.py) — Firmen-App 18737–18739 wie bisher, Partner-App eigene, beide laufen gleichzeitig
+PORT = ausgabe.A["port_kai"]
 PID_DATEI = ORDNER / "llama-server.pid"   # Rechenprogramm dieser App — ein übrig gebliebenes wird beim Start beendet
 # Ab 0.1.27 (Peter 2026-12-02): eigenes Antwort-Modell im Chat (zweites Rechenprogramm, nur mit genug Arbeitsspeicher) und
 # Laden im Hintergrund (ein drittes, das nur herunterlädt und sich dann beendet) — je eigener Anschluss
-PORT_CHAT = 18738
+PORT_CHAT = ausgabe.A["port_chat"]
 PID_CHAT = ORDNER / "llama-chat.pid"
-PORT_LADEN = 18739
-PROGRAMM = ORDNER / "llama"
-MODELL_ORDNER = ORDNER / "modelle"
+PORT_LADEN = ausgabe.A["port_laden"]
+# Gemeinsam mit der anderen Ausgabe (nur einmal auf dem Mac, Laden unter der Sperrdatei sperre.py); bei der Firmen-App = eigener Ordner
+PROGRAMM = GEMEINSAM / "llama"
+MODELL_ORDNER = GEMEINSAM / "modelle"
 
 
 class EngineFehler(Exception):
     pass
+
+
+GEMEINSAM_TEXT = ("Die Modelle liegen gemeinsam mit der App „KAI KI“ auf diesem Mac — entfernen nur dort "
+                  "(sonst fehlten sie der anderen App).")
 
 
 def installierte_fassung() -> str:
@@ -98,34 +104,45 @@ def programm_laden(melden=print, mindest: str | None = None) -> Path:
         p, ist = server_pfad(), installierte_fassung()
         if p and not braucht_neues_programm(ist):
             return p
-        soll = pruefung.LLAMA
-        try:
-            melden(f"Rechenprogramm llama.cpp {soll['tag']} wird geladen{f' (installiert: {ist})' if p and ist else ''} …")
-            with netzwache.freigabe("Laden (Rechenprogramm llama.cpp)", "Lader"):   # feste Fassung + SHA-256 (pruefung.LLAMA)
-                d = requests.get(soll["url"], timeout=600, headers={"User-Agent": "KAI-KI"})
-            d.raise_for_status()
-            programm_pruefen(d.content, soll)
-        except Exception as e:  # noqa: BLE001 — offline o. ä.: ältere Ausgabe weiter benutzen, wenn sie reicht
-            if p and not braucht_neues_programm(ist, mindest or ist):
-                melden(f"Hinweis: llama.cpp {soll['tag']} nicht geladen ({e}) — weiter mit {ist or 'installierter Ausgabe'}.")
-                return p
-            if isinstance(e, PruefFehler):
-                raise
-            raise EngineFehler(f"llama.cpp {soll['tag']} konnte nicht geladen werden: {e}") from e
-        entpacken(d.content, soll["url"], PROGRAMM)
-        for f in PROGRAMM.rglob("*"):
-            if f.is_file() and not f.is_symlink() and (f.name.startswith("llama-") or f.suffix == ".dylib"):
-                f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
-        neu = PROGRAMM / f"llama-{soll['tag']}" / "llama-server"
-        if not neu.is_file():
-            raise EngineFehler(f"llama-server fehlt in der geladenen Ausgabe {soll['tag']}")
-        (PROGRAMM / "version.txt").write_text(soll["tag"])
-        import shutil
-        for alt in PROGRAMM.glob("llama-b*"):        # ältere Ausgaben weg (laufende Prozesse behalten ihre geöffneten Dateien)
-            if alt.is_dir() and alt.name != f"llama-{soll['tag']}":
-                shutil.rmtree(alt, ignore_errors=True)
-        melden(f"llama.cpp {soll['tag']} installiert (SHA-256 geprüft).")
-        return neu
+        # 0.1.49: llama.cpp liegt gemeinsam mit der anderen Ausgabe — Laden nur unter der Sperrdatei; wer danach dran ist, findet
+        # die feste Fassung schon vor und lädt nichts.
+        with sperre.laden(PROGRAMM, warten=lambda: melden("Die andere KAI-KI-App lädt gerade llama.cpp — warte …")):
+            return _programm_laden_gesperrt(melden, mindest)
+
+
+def _programm_laden_gesperrt(melden, mindest) -> Path:
+    """Wie programm_laden, aber schon unter der Sperrdatei: noch einmal nachsehen (die andere App kann inzwischen geladen haben)."""
+    p, ist = server_pfad(), installierte_fassung()
+    if p and not braucht_neues_programm(ist):
+        return p
+    soll = pruefung.LLAMA
+    try:
+        melden(f"Rechenprogramm llama.cpp {soll['tag']} wird geladen{f' (installiert: {ist})' if p and ist else ''} …")
+        with netzwache.freigabe("Laden (Rechenprogramm llama.cpp)", "Lader"):   # feste Fassung + SHA-256 (pruefung.LLAMA)
+            d = requests.get(soll["url"], timeout=600, headers={"User-Agent": "KAI-KI"})
+        d.raise_for_status()
+        programm_pruefen(d.content, soll)
+    except Exception as e:  # noqa: BLE001 — offline o. ä.: ältere Ausgabe weiter benutzen, wenn sie reicht
+        if p and not braucht_neues_programm(ist, mindest or ist):
+            melden(f"Hinweis: llama.cpp {soll['tag']} nicht geladen ({e}) — weiter mit {ist or 'installierter Ausgabe'}.")
+            return p
+        if isinstance(e, PruefFehler):
+            raise
+        raise EngineFehler(f"llama.cpp {soll['tag']} konnte nicht geladen werden: {e}") from e
+    entpacken(d.content, soll["url"], PROGRAMM)
+    for f in PROGRAMM.rglob("*"):
+        if f.is_file() and not f.is_symlink() and (f.name.startswith("llama-") or f.suffix == ".dylib"):
+            f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
+    neu = PROGRAMM / f"llama-{soll['tag']}" / "llama-server"
+    if not neu.is_file():
+        raise EngineFehler(f"llama-server fehlt in der geladenen Ausgabe {soll['tag']}")
+    (PROGRAMM / "version.txt").write_text(soll["tag"])
+    import shutil
+    for alt in PROGRAMM.glob("llama-b*"):        # ältere Ausgaben weg (laufende Prozesse behalten ihre geöffneten Dateien)
+        if alt.is_dir() and alt.name != f"llama-{soll['tag']}":
+            shutil.rmtree(alt, ignore_errors=True)
+    melden(f"llama.cpp {soll['tag']} installiert (SHA-256 geprüft).")
+    return neu
 
 
 def bildteil_suchen(basis_key: str) -> Path | None:
@@ -320,11 +337,8 @@ def parallel_plaetze(ram: int | None) -> int:
     wie bisher eine, ab 24 GB zwei, ab 40 GB (Mac mini 48/64 GB) vier. Mehr Fragen warten bei llama-server in der Schlange."""
     if not ram:
         return 1
-    if ram >= 40:
-        return 4
-    if ram >= 24:
-        return 2
-    return 1
+    n = 4 if ram >= 40 else 2 if ram >= 24 else 1
+    return min(n, ausgabe.A["plaetze_max"] or n)        # 0.1.49: Partner-Ausgabe höchstens 2 (Rücksicht auf die Firmen-App)
 
 
 def startschalter(quelle: list, plaetze: int, zusatz: list | None = None, port: int = PORT) -> list:
@@ -425,7 +439,6 @@ def herunterladen(key: str, fortschritt=lambda text, prozent: None, halt: thread
         raise EngineFehler(f"Für {MODELLE[key]['name']} ist keine geprüfte Quelle hinterlegt")
     MODELL_ORDNER.mkdir(parents=True, exist_ok=True)
     halt = halt or threading.Event()
-    q = pruefung.QUELLEN[key]
     gilt = pruefung.dateien(key, MODELL_ORDNER)       # liegt ein anderer Bildteil (BF16) schon da, wird F16 nicht nachgeladen
     erwartet = sum(b for _s, b in gilt.values())
     fertig, beginn, neu_gesamt = 0, time.time(), 0
@@ -437,23 +450,39 @@ def herunterladen(key: str, fortschritt=lambda text, prozent: None, halt: thread
         if halt.is_set():
             raise EngineFehler("abgebrochen")
         ziel = MODELL_ORDNER / pruefung.flach_name(key, datei)
-        letzt, anfang = [0.0], [None]
-
-        def zeigen(da, fertig=fertig):
-            if anfang[0] is None:
-                anfang[0] = da
-            if time.time() - letzt[0] < 1:
-                return
-            letzt[0] = time.time()
-            text, pz = ladestand(fertig + da, erwartet, True, 0)
-            ns = neu_gesamt + da - anfang[0]            # in dieser Sitzung geladen (Tempo), Rest = was noch fehlt
-            fortschritt(text + tempo_text(ns, max(0, erwartet - fertig - da) + ns, time.time() - beginn), pz)
-        gb = f"{groesse / 1e9:.1f}".replace(".", ",")
-        melden(f"Lade {datei} ({gb} GB) aus {q['repo']} @ {q['revision'][:8]} …")
-        datei_laden(pruefung.url(key, datei), ziel, sha, groesse, zeigen, halt)
-        neu_gesamt += groesse
+        # 0.1.49: Modell-Ordner gemeinsam mit der anderen Ausgabe — je Datei unter der Sperrdatei laden; hat die andere App sie
+        # inzwischen vollständig geladen, wird nichts mehr geholt (nie zwei Kopien, nie zwei Schreiber in derselben halben Datei).
+        try:
+            with sperre.laden(MODELL_ORDNER, halt=halt,
+                              warten=lambda d=datei: melden(f"Die andere KAI-KI-App lädt gerade — {d} folgt danach …")):
+                p = pruefung.finden(key, datei, MODELL_ORDNER)
+                if p is None or p.stat().st_size != groesse:
+                    _datei_holen(key, datei, sha, groesse, ziel, (fertig, erwartet, neu_gesamt, beginn), fortschritt, halt, melden)
+                    neu_gesamt += groesse
+        except sperre.SperreBelegt as e:
+            raise EngineFehler(str(e)) from None
         fertig += groesse
     geladen_merken(f"llm:{key}")
+
+
+def _datei_holen(key, datei, sha, groesse, ziel, stand, fortschritt, halt, melden) -> None:
+    """Eine Modelldatei laden (Fortschritt über das ganze Modell); `stand` = (fertig, erwartet, neu_gesamt, beginn)."""
+    fertig, erwartet, neu_gesamt, beginn = stand
+    q = pruefung.QUELLEN[key]
+    letzt, anfang = [0.0], [None]
+
+    def zeigen(da):
+        if anfang[0] is None:
+            anfang[0] = da
+        if time.time() - letzt[0] < 1:
+            return
+        letzt[0] = time.time()
+        text, pz = ladestand(fertig + da, erwartet, True, 0)
+        ns = neu_gesamt + da - anfang[0]            # in dieser Sitzung geladen (Tempo), Rest = was noch fehlt
+        fortschritt(text + tempo_text(ns, max(0, erwartet - fertig - da) + ns, time.time() - beginn), pz)
+    gb = f"{groesse / 1e9:.1f}".replace(".", ",")
+    melden(f"Lade {datei} ({gb} GB) aus {q['repo']} @ {q['revision'][:8]} …")
+    datei_laden(pruefung.url(key, datei), ziel, sha, groesse, zeigen, halt)
 
 
 _nachpruefung = threading.Lock()
@@ -492,6 +521,8 @@ def bestaetigte_modelle() -> list[dict]:
 def entfernen(key: str) -> int:
     """Modelldatei(en) eines Antwort-Modells löschen (der Bildteil bleibt — andere Stufen desselben Modells nutzen ihn).
     Hugging-Face-Ablage: Verweis und die Datei dahinter. → freigegebene Bytes."""
+    if ausgabe.PARTNER:            # 0.1.49: die Dateien gehören beiden Apps — entfernt wird nur in der Firmen-App
+        raise EngineFehler(GEMEINSAM_TEXT)
     frei = 0
     weg = list(gguf_dateien(key))
     if key in pruefung.QUELLEN:                # auch halb Geladenes der App

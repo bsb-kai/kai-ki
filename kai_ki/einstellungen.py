@@ -1,9 +1,12 @@
-"""Einstellungen und Ablage der App (~/Library/Application Support/KAI-KI)."""
+"""Einstellungen und Ablage der App (~/Library/Application Support/KAI-KI bzw. „KAI KI Partner“, s. ausgabe.py)."""
 import json
 import os
 from pathlib import Path
 
-ORDNER = Path(os.environ.get("KAI_KI_ORDNER", Path.home() / "Library" / "Application Support" / "KAI-KI"))
+from . import ausgabe
+
+ORDNER = ausgabe.ordner()                      # eigene Ablage dieser Ausgabe
+GEMEINSAM = ausgabe.gemeinsam()                # Modelle, llama.cpp, Gewichte von Stimme/Mikrofon — bei der Firmen-App = ORDNER
 DATEI = ORDNER / "einstellungen.json"
 
 # Modelle (Bildmodelle im GGUF-Format). Ab 0.1.40 lädt die App die Dateien selbst — feste Revision, SHA-256 geprüft (pruefung.py) —
@@ -48,8 +51,10 @@ MODELLE = {
 # Erscheint in der Auswahl erst, wenn das Training (Reiter „Training“) die Datei abgelegt hat. Den Bildteil (mmproj) nimmt es vom Grundmodell.
 MODELLE["kai-eigen"] = {"name": "KAI angepasst (eigenes Training)", "datei": "kai-eigen.gguf", "basis": "qwen35-9b",
                         "groesse": "liegt auf dem Mac", "bytes": 0, "args": ["--reasoning", "off"], "denken_aus": True}
+if ausgabe.PARTNER:     # das eigene, auf Daten der Firmen-KAI trainierte Modell gibt es in der Partner-Ausgabe nicht (auch nicht aus KAI)
+    MODELLE.pop("kai-eigen")
 VORGABE_MODELL = "qwen35-9b"   # Vergleich 17.11.: so genau wie Q8, rund 30 % schneller
-EIGEN_ORDNER = ORDNER / "modelle"
+EIGEN_ORDNER = GEMEINSAM / "modelle"
 
 
 def eigenes_modell(key: str) -> Path | None:

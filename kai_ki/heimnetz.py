@@ -40,10 +40,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-from . import einstellungen
+from . import ausgabe, einstellungen
 from .gespraech import system_text, vorlese_text
 
-VORGABE = {"an": False, "port": 8080, "anmeldung": "benutzer", "https": False, "vorlesen": True}
+VORGABE = {"an": False, "port": ausgabe.A["port_heimnetz"],   # 0.1.49: Partner-Ausgabe 8081 (beide gleichzeitig)
+           "anmeldung": "benutzer", "https": False, "vorlesen": ausgabe.VORLESEN_VORGABE}
 ANMELDUNGEN = ("benutzer", "ohne")
 ANMELDUNG_NAME = {"benutzer": "Benutzer mit Kennwort", "ohne": "Ohne Kennwort"}
 ALTE_ANMELDUNGEN = ("person", "alle")       # bis 0.1.34 — werden zu „benutzer“ (Zugaenge.uebernehmen)
@@ -495,9 +496,9 @@ def zertifikate(namen: list[str], ips: list[str], tage_server: int = 397) -> dic
     san = ",".join(san_teile)
     (d / "openssl.cnf").write_text(OPENSSL_KONFIG.format(san=san), "utf-8")
     if not (ca_key.exists() and ca_pem.exists()):
-        ca_name = _cn("KAI KI Heimnetz (" + (namen[0] if namen else "Mac") + ")")
+        ca_name = _cn(f"{ausgabe.NAME} Heimnetz (" + (namen[0] if namen else "Mac") + ")")
         _openssl("req", "-x509", "-new", "-nodes", "-newkey", "rsa:2048", "-sha256", "-days", "3650", "-keyout", "ca.key", "-out", "ca.pem",
-                 "-subj", f"/CN={ca_name}/O=KAI KI", "-config", "openssl.cnf", "-extensions", "ca",
+                 "-subj", f"/CN={ca_name}/O={ausgabe.NAME}", "-config", "openssl.cnf", "-extensions", "ca",
                  cwd=d)
         os.chmod(ca_key, 0o600)
         cert.unlink(missing_ok=True)
@@ -525,10 +526,10 @@ def mobileconfig(ca_der: bytes, rechner: str) -> bytes:
         "PayloadContent": [{
             "PayloadCertificateFileName": "kai-ki-heimnetz.cer", "PayloadContent": ca_der,
             "PayloadDescription": "Vertrauen für den Chat im Heimnetz auf diesem Mac (nur .local-Namen und Adressen im eigenen Netz).",
-            "PayloadDisplayName": f"KAI KI Heimnetz ({rechner})", "PayloadIdentifier": f"de.bsb.kai-ki.heimnetz.ca.{fp[:12]}",
+            "PayloadDisplayName": f"{ausgabe.NAME} Heimnetz ({rechner})", "PayloadIdentifier": f"de.bsb.kai-ki.heimnetz.ca.{fp[:12]}",
             "PayloadType": "com.apple.security.root", "PayloadUUID": u1, "PayloadVersion": 1}],
-        "PayloadDescription": "Chat im Heimnetz der App KAI KI: damit das iPhone/iPad die verschlüsselte Seite (HTTPS) und das Mikrofon nutzen kann.",
-        "PayloadDisplayName": "KAI KI – Chat im Heimnetz", "PayloadIdentifier": f"de.bsb.kai-ki.heimnetz.{fp[:12]}",
+        "PayloadDescription": f"Chat im Heimnetz der App {ausgabe.NAME}: damit das iPhone/iPad die verschlüsselte Seite (HTTPS) und das Mikrofon nutzen kann.",
+        "PayloadDisplayName": f"{ausgabe.NAME} – Chat im Heimnetz", "PayloadIdentifier": f"de.bsb.kai-ki.heimnetz.{fp[:12]}",
         "PayloadRemovalDisallowed": False, "PayloadType": "Configuration", "PayloadUUID": u2, "PayloadVersion": 1,
     }
     return plistlib.dumps(profil)

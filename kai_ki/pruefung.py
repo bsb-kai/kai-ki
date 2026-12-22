@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import einstellungen
+from . import ausgabe, einstellungen
 
 # ---------- feste Quellen der Antwort-Modelle (Stand 2026-12-09) ----------
 # Je Modell: Ablage, Revision und je Datei (SHA-256, Bytes). Reihenfolge: Modelldatei(en) zuerst, Bildteil (mmproj-…) zuletzt.
@@ -191,11 +191,21 @@ def _merkdatei() -> Path:
     return einstellungen.ORDNER / "pruefsummen.json"
 
 
-def _merk_lesen() -> dict:
+def _json(p: Path) -> dict:
     try:
-        return json.loads(_merkdatei().read_text("utf-8"))
+        d = json.loads(p.read_text("utf-8"))
+        return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _merk_lesen() -> dict:
+    """Eigene Prüfsummen; die Partner-Ausgabe liest zusätzlich (nur lesend) die der Firmen-App — gleiche Datei mit gleicher Größe und
+    Änderungszeit ist dort schon geprüft, sie muss nicht noch einmal 20 GB lesen (0.1.49). Eigene Einträge gehen vor."""
+    eigen = _json(_merkdatei())
+    if not ausgabe.PARTNER:
+        return eigen
+    return {**_json(einstellungen.GEMEINSAM / "pruefsummen.json"), **eigen}
 
 
 def merken(pfad: Path, sha: str) -> None:
@@ -203,7 +213,7 @@ def merken(pfad: Path, sha: str) -> None:
     echt = Path(pfad).resolve()
     st = echt.stat()
     with _sperre:
-        d = _merk_lesen()
+        d = _json(_merkdatei())
         d[str(echt)] = {"groesse": st.st_size, "mtime_ns": st.st_mtime_ns, "sha256": sha}
         try:
             einstellungen.ORDNER.mkdir(parents=True, exist_ok=True)
@@ -324,7 +334,7 @@ def hub_pruefen(hf_home: Path, repo: str) -> None:
 def merk_entfernen(pfade) -> None:
     """Einträge gelöschter Dateien aus dem Zwischenspeicher nehmen."""
     with _sperre:
-        d = _merk_lesen()
+        d = _json(_merkdatei())
         for p in pfade:
             d.pop(str(Path(p).resolve()), None)
             d.pop(str(p), None)

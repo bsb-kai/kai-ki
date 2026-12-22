@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import __version__
+from . import __version__, ausgabe
 
 AGENT = "KAI-KI"
 API = "https://api.github.com/repos/surfer2005/kai-ki/releases/latest"
@@ -22,6 +22,19 @@ API = "https://api.github.com/repos/surfer2005/kai-ki/releases/latest"
 
 class UpdateFehler(Exception):
     pass
+
+
+class FehltDatei(UpdateFehler):
+    """GitHub antwortet, aber die neueste Veröffentlichung hat (noch) keine Datei für diese Ausgabe."""
+
+
+def bau_pruefen(holen=None) -> str:
+    """Bau-Prüfung (`--update-pruefen`): erreicht die FERTIGE App GitHub? Fehlt in der bisher neuesten Veröffentlichung nur die Datei
+    DIESER Ausgabe (erste Partner-Fassung), ist das kein Fehler — die Verbindung steht."""
+    try:
+        return f"Update-Prüfung: ok {neueste(holen)['version']}"
+    except FehltDatei:
+        return f"Update-Prüfung: ok (GitHub erreichbar, noch keine Datei für {ausgabe.NAME})"
 
 
 def zahlen(v: str) -> tuple:
@@ -45,9 +58,10 @@ def neueste(holen=None) -> dict:
                 raise UpdateFehler(f"GitHub antwortet mit {r.status_code}.")
             roh = r.content
     d = json.loads(roh)
-    z = next((a for a in d.get("assets", []) if a.get("name", "").endswith(".zip")), None)
+    # 0.1.49: im Release liegen beide Ausgaben — jede holt NUR ihre eigene Datei (ausgabe.update_datei)
+    z = next((a for a in d.get("assets", []) if ausgabe.update_datei(a.get("name", ""))), None)
     if not z:
-        raise UpdateFehler("In der neuesten Veröffentlichung fehlt die App-Datei.")
+        raise FehltDatei("In der neuesten Veröffentlichung fehlt die App-Datei.")
     digest = str(z.get("digest") or "")
     return {"version": str(d.get("tag_name", "")).lstrip("vV"), "zip_url": z["browser_download_url"],
             "sha256": digest.split(":", 1)[1] if digest.startswith("sha256:") else "", "groesse": int(z.get("size") or 0),

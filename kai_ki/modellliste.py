@@ -4,7 +4,7 @@ Vorlesen · Mikrofon · Nicht mehr benutzt): je Modell Größe, Stand, wofür es
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from . import modelle
+from . import ausgabe, modelle
 from .aussehen import ton
 
 SPALTEN = ["Modell", "Größe", "Stand", "Wofür", ""]
@@ -118,6 +118,10 @@ class ModellListe(QWidget):
             elif not da and not e.get("nur_entfernen"):
                 aktion = QPushButton("Laden"); aktion.clicked.connect(lambda _=False, mid=e["id"]: self.lader.anstellen(mid))
                 self.knoepfe[e["id"]] = aktion
+            elif ausgabe.PARTNER and not e.get("nur_entfernen"):
+                # 0.1.49: die Dateien liegen gemeinsam mit der Firmen-App — entfernt wird nur dort
+                aktion = QLabel("gemeinsam mit\n„KAI KI“"); ton(aktion, "leise"); aktion.setAlignment(Qt.AlignRight)
+                aktion.setToolTip(modelle.GEMEINSAM_TEXT)
             elif not e.get("eigen"):
                 aktion = QPushButton("Entfernen …"); ton(aktion, "rot")
                 aktiv = [w for w in wer_liste if w != "Mikrofon"]

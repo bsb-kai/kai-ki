@@ -27,7 +27,7 @@ from PySide6.QtGui import QDesktopServices, QIcon, QTextDocument
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QTextBrowser,
                                QToolButton, QVBoxLayout, QWidget)
 
-from . import verlauf
+from . import ausgabe, verlauf
 from .aussehen import farbe, symbol, ton
 from .einstellungen import bezeichnung, verbindungen
 from .engine import chat_nachrichten
@@ -447,7 +447,7 @@ class ChatFenster(QWidget):
 
     # ---------- Einstellungen → Chat (0.1.35) ----------
     def vorlesen_an(self) -> bool:
-        return self.cfg.get("chat_vorlesen", True) is not False
+        return self.cfg.get("chat_vorlesen", ausgabe.VORLESEN_VORGABE) is not False
 
     def mikro_an(self) -> bool:
         return self.cfg.get("chat_mikro", True) is not False

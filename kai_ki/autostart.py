@@ -12,8 +12,10 @@ import plistlib
 import sys
 from pathlib import Path
 
-KENNUNG = "de.bsb.kai-ki"
-STANDARD_APP = Path("/Applications/KAI KI.app")
+from . import ausgabe
+
+KENNUNG = ausgabe.KENNUNG                          # 0.1.49: Partner-Ausgabe eigener LaunchAgent (de.bsb.kai-ki-partner.plist)
+STANDARD_APP = Path(f"/Applications/{ausgabe.NAME}.app")
 HINWEIS = ("Damit der Mac nach einem Neustart ohne Kennwort weiterarbeitet, zusätzlich in den Systemeinstellungen ‚Automatisch "
            "anmelden‘ und unter Energie ‚Nach Stromausfall automatisch starten‘ einschalten.")
 

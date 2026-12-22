@@ -15,28 +15,49 @@ jobs:
           python-version: "3.12"
       - name: Abhängigkeiten
         run: pip install -r requirements.txt pytest
-      - name: Tests
+      - name: Tests (KAI KI)
         run: python -m pytest -q tests
-      - name: App bauen
+      - name: Tests (KAI KI Partner)
+        # Ausgabe-Prüfungen beider Ausgaben (getrennte Ordner/Anschlüsse/Kennung, gemeinsame Modelle, Sperrdatei, Update-Datei)
+        # (eigenes HOME: die Partner-Ausgabe schaut sonst in den echten Ordner der Firmen-App)
+        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py
+      - name: Apps bauen (beide Ausgaben aus EINER Codebasis)
         run: |
-          pyinstaller --noconfirm --windowed --name "KAI KI" --osx-bundle-identifier de.bsb.kai-ki \
-            --collect-all pypdfium2 --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --hidden-import AppKit --collect-submodules num2words \
-            --add-data "training:training" start.py
-          # Reiter „Training“ startet training/trainieren.py aus der App — fehlt es im Paket, trainiert niemand
-          find "dist/KAI KI.app" -path "*training/trainieren.py" | grep -q . && find "dist/KAI KI.app" -path "*training/zusammenfuehren.py" | grep -q .
-          # Mikrofon (Chat-Reiter): ohne diese Beschreibung beendet macOS die App beim ersten Zugriff; danach neu (ad hoc) signieren
-          plutil -insert NSMicrophoneUsageDescription -string "KAI KI nimmt Fragen per Mikrofon auf und erkennt sie auf diesem Mac (Whisper). Nichts verlässt das Gerät." "dist/KAI KI.app/Contents/Info.plist"
-          codesign --force --deep --sign - "dist/KAI KI.app"
-          # „Nach neuer Version suchen“ muss in der FERTIGEN App GitHub erreichen (Zertifikate im Paket, Peter 19.12.)
-          "dist/KAI KI.app/Contents/MacOS/KAI KI" --update-pruefen | tee update.log
-          grep -q "Update-Prüfung: ok" update.log
+          set -euo pipefail
           VERSION=$(python -c "import kai_ki; print(kai_ki.__version__)")
-          ditto -c -k --keepParent "dist/KAI KI.app" "KAI-KI-macOS-${VERSION}.zip"
-          # DMG zum Hineinziehen wie bei Protokoll KI (Peter 19.12.); die Update-Suche in der App nimmt weiter das ZIP
-          mkdir dmg && cp -R "dist/KAI KI.app" dmg/ && ln -s /Applications dmg/Programme
-          hdiutil create -volname "KAI KI" -srcfolder dmg -ov -format UDZO "KAI-KI-macOS-${VERSION}.dmg"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
-      - name: Release
+          # bau <ausgabe> <App-Name> <Bundle-ID> <Datei-Anfang> <Endung der Update-Datei>
+          bau() {
+            AUSGABE="$1"; NAME="$2"; KENNUNG="$3"; DATEI="$4"; ENDUNG="$5"
+            echo "$AUSGABE" > kai_ki/ausgabe.txt                 # Bau-Schalter: liegt im Bündel neben ausgabe.py
+            python bau/symbol.py "$AUSGABE" "symbol-${AUSGABE}.png"
+            pyinstaller --noconfirm --windowed --name "$NAME" --osx-bundle-identifier "$KENNUNG" --icon "symbol-${AUSGABE}.png" \
+              --collect-all pypdfium2 --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --hidden-import AppKit --collect-submodules num2words \
+              --add-data "training:training" --add-data "kai_ki/ausgabe.txt:kai_ki" start.py
+            APP="dist/${NAME}.app"
+            # Reiter „Training“ startet training/trainieren.py aus der App — fehlt es im Paket, trainiert niemand
+            find "$APP" -path "*training/trainieren.py" | grep -q . && find "$APP" -path "*training/zusammenfuehren.py" | grep -q .
+            # Mikrofon (Chat-Reiter): ohne diese Beschreibung beendet macOS die App beim ersten Zugriff; danach neu (ad hoc) signieren
+            plutil -insert NSMicrophoneUsageDescription -string "${NAME} nimmt Fragen per Mikrofon auf und erkennt sie auf diesem Mac (Whisper). Nichts verlässt das Gerät." "$APP/Contents/Info.plist"
+            codesign --force --deep --sign - "$APP"
+            # Die FERTIGE App muss die richtige Ausgabe sein (Kennung, Ordner, Anschlüsse) …
+            "$APP/Contents/MacOS/${NAME}" --ausgabe | tee "ausgabe-${AUSGABE}.json"
+            python -c "import json,sys; d=json.load(open('ausgabe-${AUSGABE}.json')); assert d['ausgabe']=='${AUSGABE}' and d['kennung']=='${KENNUNG}' and d['name']=='${NAME}', d"
+            # … und „Nach neuer Version suchen“ muss GitHub erreichen (Zertifikate im Paket, Peter 19.12.)
+            "$APP/Contents/MacOS/${NAME}" --update-pruefen | tee update.log
+            grep -q "Update-Prüfung: ok" update.log
+            ditto -c -k --keepParent "$APP" "${DATEI}${VERSION}${ENDUNG}"
+            # DMG zum Hineinziehen wie bei Protokoll KI (Peter 19.12.); die Update-Suche in der App nimmt weiter das ZIP
+            rm -rf dmg && mkdir dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Programme
+            hdiutil create -volname "$NAME" -srcfolder dmg -ov -format UDZO "${DATEI}${VERSION}.dmg"
+          }
+          bau bsb "KAI KI" de.bsb.kai-ki "KAI-KI-macOS-" ".zip"
+          # Partner: Update-Datei bewusst NICHT „.zip“ — die Firmen-App bis 0.1.48 nimmt die erste „.zip“-Datei des Release
+          bau partner "KAI KI Partner" de.bsb.kai-ki-partner "KAI-KI-Partner-macOS-" ".partner-zip"
+          python -c "import json; a=json.load(open('ausgabe-bsb.json')); b=json.load(open('ausgabe-partner.json')); assert not set(a['ports']) & set(b['ports']) and a['ordner'] != b['ordner'] and b['gemeinsam'] == a['ordner'], (a, b)"
+          rm -f kai_ki/ausgabe.txt
+      # Erst die Firmen-App, danach (zweiter Schritt) die Partner-App: so stehen ihre Dateien in der Liste vorne
+      - name: Release (KAI KI)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
@@ -44,6 +65,16 @@ jobs:
             KAI-KI-macOS-*.zip
             KAI-KI-macOS-*.dmg
           body: |
-            KAI KI ${{ env.VERSION }} für Mac (Apple Silicon M1–M4).
-            DMG öffnen und „KAI KI“ in „Programme“ ziehen (oder ZIP entpacken), beim ersten Öffnen Rechtsklick → Öffnen (die App ist nicht bei Apple signiert).
-            Nachtrainieren: in der App im Reiter „Training“ (Einrichten, Aus KAI holen, Training starten) — ohne Terminal.
+            KAI KI ${{ env.VERSION }} für Mac (Apple Silicon M1–M4) — zwei Ausgaben:
+            - „KAI KI“ (KAI-KI-macOS-…): die App für die eigene KAI.
+            - „KAI KI Partner“ (KAI-KI-Partner-macOS-…): eigene App für Partner-Instanzen von KAI, läuft auf demselben Mac daneben (eigene Ordner und Anschlüsse, Modelle gemeinsam).
+            DMG öffnen und die App in „Programme“ ziehen, beim ersten Öffnen Rechtsklick → Öffnen (die App ist nicht bei Apple signiert).
+            „Nach neuer Version suchen“ in der App holt jeweils nur die eigene Ausgabe.
+            Nachtrainieren (nur „KAI KI“): in der App im Reiter „Training“ (Einrichten, Aus KAI holen, Training starten) — ohne Terminal.
+      - name: Release (KAI KI Partner)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            KAI-KI-Partner-macOS-*.partner-zip
+            KAI-KI-Partner-macOS-*.dmg

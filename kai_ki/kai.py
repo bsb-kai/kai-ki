@@ -6,7 +6,7 @@ import time
 
 import requests
 
-from . import __version__
+from . import __version__, ausgabe
 
 
 class KaiFehler(Exception):
@@ -15,7 +15,7 @@ class KaiFehler(Exception):
 
 def geraete_info() -> dict:
     """Was KAI über das Gerät anzeigen darf: Chip, Arbeitsspeicher, System — keine Seriennummer."""
-    info = {"system": f"macOS {platform.mac_ver()[0]}".strip()}
+    info = {"system": f"macOS {platform.mac_ver()[0]}".strip(), "app": ausgabe.NAME}     # 0.1.49: welche Ausgabe der App
     try:
         info["chip"] = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True, timeout=5).stdout.strip()
         info["ram_gb"] = round(int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5).stdout.strip()) / 1024 ** 3)

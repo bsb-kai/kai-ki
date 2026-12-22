@@ -30,6 +30,26 @@ ab 0.1.22 auch von **E-Mail-Postfächern** (iCloud, web.de, Outlook.com/Live, an
 Quelle liegt im KAI-Repo unter `edge/kai-ki/` und wird hierher gespiegelt. Release: Version in `kai_ki/__init__.py`
 anheben, Tag `vX.Y.Z` pushen → GitHub baut die App (macOS arm64) und legt das Release an.
 
+## Zwei Ausgaben: „KAI KI“ und „KAI KI Partner“ (0.1.49)
+Aus EINER Codebasis entstehen beim Bau zwei Apps (`kai_ki/ausgabe.py`, Bau-Schalter `kai_ki/ausgabe.txt` im Bündel, zum Testen
+`KAI_KI_AUSGABE=partner`). „KAI KI Partner“ ist für Partner-Instanzen von KAI und läuft auf demselben Mac **gleichzeitig** mit „KAI KI“:
+
+| | KAI KI | KAI KI Partner |
+|---|---|---|
+| Bundle-ID / LaunchAgent | `de.bsb.kai-ki` | `de.bsb.kai-ki-partner` |
+| Datenordner | `Application Support/KAI-KI` | `Application Support/KAI KI Partner` |
+| llama-server (KAI · Chat · Laden) | 18737 · 18738 · 18739 | 18747 · 18748 · 18749 |
+| Heimnetz (Vorgabe) | 8080 | 8081 |
+| Release-Datei (Update) | `KAI-KI-macOS-<v>.zip` | `KAI-KI-Partner-macOS-<v>.partner-zip` |
+
+- Getrennt: Einstellungen, Kopplungen, Gespräche, Aktivität, Verbindungsprotokoll, Python-Umgebungen von Stimme/Mikrofon.
+- Gemeinsam (im Ordner von „KAI KI“): Antwort-Modelle, llama.cpp, Gewichte von Whisper und Qwen3-TTS. Die Partner-App findet, was schon
+  liegt, und lädt nur, was fehlt — unter einer Sperrdatei (`kai_ki/sperre.py`, `fcntl.flock`), nie zwei Kopien. Bereits geprüfte
+  Prüfsummen der anderen App liest sie mit (nur lesend). Entfernen geht nur in „KAI KI“.
+- Partner-Vorgaben: höchstens 2 Fragen gleichzeitig, kein zweites Antwortmodell für den Chat, Stimme/Vorlesen aus, kein Training und
+  das eigene trainierte Modell gibt es dort nicht.
+- Die Update-Datei der Partner-App endet bewusst nicht auf `.zip`: „KAI KI“ bis 0.1.48 nahm die erste `.zip`-Datei des Release.
+
 ## Nur mit KAI: kein stilles Nachfragen, Verbindungen protokolliert (0.1.46)
 
 Peter 2026-12-14: die App auf dem Mac mini soll nachweislich nur mit KAI sprechen. Befund 13.12.: huggingface_hub, mlx-lm, mlx-whisper,
