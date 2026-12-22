@@ -188,9 +188,9 @@ def test_abgleichen_laedt_beim_einschalten_und_folgt_der_wahl(monkeypatch, tmp_p
     w.abgleichen(); time.sleep(0.05)
     assert not w.gross.bereit()                                             # Vorlesen aus → nichts geladen
     w.cfg["kai_aufgaben"] = {"vorlesen": True}; w.abgleichen()
-    assert warten(lambda: w.gross.bereit() and w.gross.aufgewaermt)
+    assert warten(lambda: w.gross.bereit() and w.gross.aufgewaermt and not w._laedt)
     w.cfg["vorlese_modell"] = "qwen-schnell"; w.abgleichen()                # anderes Modell gewählt → es lädt
-    assert warten(lambda: w.klein.bereit() and w.klein.aufgewaermt)
+    assert warten(lambda: w.klein.bereit() and w.klein.aufgewaermt and not w._laedt)   # Laden ganz zu Ende
     w.cfg["vorlese_modell"] = "qwen-klon"; w.abgleichen()
     assert not w.klein.bereit() and w.gross.bereit()                        # abgelöst → sofort beendet
 
