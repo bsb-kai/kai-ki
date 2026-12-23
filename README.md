@@ -717,6 +717,10 @@ dem Auftrag; ohne Probe nimmt das Modell seine Standardstimme (im Deutschen evtl
   neue an dieselbe Stelle, Neustart.
 - **Zwei Mikrofone im Chat:** 🎤 schnell = Diktat von macOS, 🎤 mit Wellen = genau (Whisper auf diesem Mac).
 
+## 0.1.51
+- **Behoben: „Too many open files“** nach gut hundert vertonten oder gehörten Sätzen — die App schließt ihre Zwischendateien jetzt sofort
+  (beide Ausgaben, „KAI KI“ und „KAI KI Partner“). Sonst unverändert.
+
 ## 0.1.50
 - **Beide Apps sind gleich** („KAI KI“ und „KAI KI Partner“): gleiche Reiter, Schalter, Texte und Vorgaben. Unterschiede nur noch Name und
   Farbe, eigener Ordner / eigene Anschlüsse / eigene Kopplungen und kein Training in der Partner-Ausgabe. Weggefallen sind dort: kein

@@ -6,11 +6,11 @@ import atexit
 import json
 import os
 import subprocess
-import tempfile
 import threading
 import time
 from pathlib import Path
 
+from .umgebung import neue_datei
 from .einstellungen import GEMEINSAM, ORDNER
 from . import netzwache
 from .umgebung import UV_ENV, antwort_lesen, ordner_bytes, uv_holen
@@ -129,7 +129,7 @@ class Hoerer:
     def hoeren(self, wav: bytes, sprache: str = "de", fortschritt=lambda t: None) -> str:
         with self.lock:
             self.starten(fortschritt)
-            datei = Path(tempfile.mkstemp(suffix=".wav", dir=HOERER)[1])
+            datei = neue_datei(suffix=".wav", dir=HOERER)
             try:
                 datei.write_bytes(wav)
                 self.proc.stdin.write(json.dumps({"datei": str(datei), "sprache": sprache}) + "\n"); self.proc.stdin.flush()

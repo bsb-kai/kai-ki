@@ -20,6 +20,14 @@ import requests
 
 from .einstellungen import ORDNER
 
+
+def neue_datei(suffix: str = "", dir=None) -> Path:   # noqa: A002 – wie tempfile
+    """Leere Zwischendatei. mkstemp gibt sie GEÖFFNET zurück; blieb sie offen, war nach gut hundert Sätzen Schluss
+    („Too many open files“, Mac mini 23.12.2026) — deshalb hier sofort schließen und nirgends mkstemp direkt benutzen."""
+    fd, name = tempfile.mkstemp(suffix=suffix, dir=dir)
+    os.close(fd)
+    return Path(name)
+
 UV_VERSION = "0.5.11"
 UV_URL = f"https://github.com/astral-sh/uv/releases/download/{UV_VERSION}/uv-aarch64-apple-darwin.tar.gz"
 WERKZEUG = ORDNER / "sprecher"                 # uv, Python-Grundinstallation, Paket-Zwischenspeicher (gemeinsam)
