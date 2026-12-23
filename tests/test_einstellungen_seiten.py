@@ -7,6 +7,8 @@ import socket
 import sys
 
 import pytest
+
+from kai_ki import __version__
 from test_ausgabe import lauf
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin" and not os.environ.get("KAI_KI_FENSTER"), reason="Fenster nur mit Qt prüfbar")
@@ -62,7 +64,7 @@ def test_wortlaut_wie_im_dummy(tmp_path, ausgabe):
     assert r["seiten"] == ["Chat", "Aktivität"] + ([] if p else ["Training"]) + ["Einstellungen"]
     assert r["reiter"] == ["Allgemein", "Modell", "KAI", "Heimnetz"] and r["offen"] == 0
     assert r["allgemein"] == ["Beim Anmelden starten", "Die App startet von selbst, wenn der Mac hochfährt und sich jemand anmeldet.",
-                              "Version 0.1.50", "Neue Versionen holst du mit einem Klick."]
+                              f"Version {__version__}", "Neue Versionen holst du mit einem Klick."]
     assert r["allgemein_rechts"] == ["[Beim Anmelden starten]", "Nach neuer Version suchen"]
     assert r["modell"] == [
         "So tauschst du ein Modell: auf „Nehmen“ drücken. Liegt es noch nicht auf dem Mac, auf „Laden“. Danach wird es von selbst benutzt.",
