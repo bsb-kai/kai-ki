@@ -20,7 +20,7 @@ jobs:
       - name: Tests (KAI KI Partner)
         # Ausgabe-Prüfungen beider Ausgaben (getrennte Ordner/Anschlüsse/Kennung, gemeinsame Modelle, Sperrdatei, Update-Datei)
         # (eigenes HOME: die Partner-Ausgabe schaut sonst in den echten Ordner der Firmen-App)
-        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py tests/test_katalog.py tests/test_wechsel.py tests/test_kante.py tests/test_einstellungen_seiten.py
+        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py tests/test_katalog.py tests/test_wechsel.py tests/test_kante.py tests/test_einstellungen_seiten.py tests/test_fern.py
       - name: Apps bauen (beide Ausgaben aus EINER Codebasis)
         run: |
           set -euo pipefail
@@ -53,7 +53,7 @@ jobs:
             python -c "import json,sys; d=json.load(open('ausgabe-${AUSGABE}.json')); assert d['ausgabe']=='${AUSGABE}' and d['kennung']=='${KENNUNG}' and d['name']=='${NAME}', d"
             # … alle Prüfungen müssen in der FERTIGEN App laufen (0.1.50: fehlende Module, modelle.json, Datendateien fallen hier auf) …
             HEIM="$RUNNER_TEMP/heim-app-${AUSGABE}"; mkdir -p "$HEIM"
-            WELCHE=(); [ "$AUSGABE" = partner ] && WELCHE=(test_ausgabe.py test_pruefung.py test_netzwache.py test_katalog.py test_wechsel.py test_kante.py test_einstellungen_seiten.py)
+            WELCHE=(); [ "$AUSGABE" = partner ] && WELCHE=(test_ausgabe.py test_pruefung.py test_netzwache.py test_katalog.py test_wechsel.py test_kante.py test_einstellungen_seiten.py test_fern.py)
             env -u KAI_KI_AUSGABE HOME="$HEIM" KAI_KI_ORDNER="$HEIM/ordner" KAI_KI_HEIM="$HEIM" QT_QPA_PLATFORM=offscreen \
               "$APP/Contents/MacOS/${NAME}" --tests ${WELCHE[@]+"${WELCHE[@]}"} > "tests-${AUSGABE}.log" 2>&1 || { tail -80 "tests-${AUSGABE}.log"; exit 1; }
             tail -4 "tests-${AUSGABE}.log"

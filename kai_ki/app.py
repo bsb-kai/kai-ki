@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QListW
 
 from . import __version__, ausgabe
 from .arbeiter import Arbeiter
+from .fern import Fern, dateigrenze_anheben
 from .aussehen import MODI, anwenden as aussehen_anwenden, symbol, ton
 from .aktivitaet import Protokoll
 from .aktivitaetfenster import AktivitaetFenster
@@ -42,6 +43,7 @@ class Bote(QObject):
     status = Signal(str, str)        # Verbindung („Test“/„Produktion“), Status
     begonnen = Signal(dict)          # Auftrag hat begonnen (Aktivität)
     umgestellt = Signal(str, str, str)   # neues KI-Modell, voriges, Fehler (leer = arbeitet; „neu“ = Dienst neu starten)
+    fern_beenden = Signal()          # 0.1.52: KAI hat Neustart/Aktualisieren verlangt, das Hilfsskript wartet schon
     liste_neu = Signal()             # Modellliste aus dem Netz hat Neues
 
 
@@ -239,6 +241,9 @@ class Fenster(QMainWindow):
         self.bote.status.connect(self.status_setzen)
         self.bote.begonnen.connect(self.begonnen)
         self.bote.umgestellt.connect(self.ki_umgestellt)
+        # App aus der Ferne (0.1.52): horcht unabhängig vom KAI-Dienst; nur die gebaute App kann sich selbst ersetzen
+        self.bote.fern_beenden.connect(self.beenden)
+        self.fern = Fern(lambda: self.ablaeufe, self.bote.fern_beenden.emit, self.bote.meldung.emit, kann=bool(getattr(sys, "frozen", False)))
 
         self.status_text = STATUS_TEXT["aus"]
         self.wechsel = Wechsel(self.cfg, speichern, self.lader, self.modell_benutzen, self.ram)
@@ -316,6 +321,7 @@ class Fenster(QMainWindow):
             self.starten()
         self.sprecher_holen().abgleichen()          # Vorlesen an und genug Arbeitsspeicher: Stimme gleich im Hintergrund laden
         self._stimme_uhr = QTimer(self); self._stimme_uhr.timeout.connect(lambda: self.sprecher_holen().abgleichen()); self._stimme_uhr.start(60_000)
+        self.fern_verbinden()
         if self.heimnetz.e["an"]:
             self.heimnetz.starten()
         self.heimnetzseite.zeichnen()
@@ -542,8 +548,11 @@ class Fenster(QMainWindow):
         if self.cfg["verbindungen"]:
             self.starten()
 
+    def fern_verbinden(self) -> None:
+        self.fern.verbindungen_setzen([Kai(v["kai_url"], v["token"]) for v in self.cfg["verbindungen"]])
+
     def _verbindungen_geaendert(self) -> None:
-        speichern(self.cfg); netzwache.kai_adressen_setzen(self.cfg["verbindungen"])
+        speichern(self.cfg); netzwache.kai_adressen_setzen(self.cfg["verbindungen"]); self.fern_verbinden()
         self.anhalten(); self.training.auffrischen()
         self.chat.aussehen_auffrischen()            # Knopf „KI-Chat in KAI öffnen“ und Leertext des Chats
         self.stimme_abgleichen()
@@ -619,7 +628,7 @@ class Fenster(QMainWindow):
 
     def beim_beenden(self):
         """App beenden (Menü „Beenden“, Cmd+Q, Abmelden): Abläufe, Laden, Chat-Modell, Heimnetz und Stimme beenden."""
-        self.anhalten(); self.lader.anhalten()
+        self.fern.stoppen(); self.anhalten(); self.lader.anhalten()
         if self._chat_engine:
             self._chat_engine.stoppen()
         self.heimnetz.stoppen()
@@ -681,6 +690,7 @@ def main():
                                                                                heimnetz.VORGABE["port"]],
                           "launchagent": autostart.KENNUNG, "training": ausgabe.TRAINING}, ensure_ascii=False))
         return
+    dateigrenze_anheben()                          # 0.1.52: 256 offene Dateien (Vorgabe von macOS) sind zu wenig
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationDisplayName(ausgabe.NAME)

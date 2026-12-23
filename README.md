@@ -717,6 +717,13 @@ dem Auftrag; ohne Probe nimmt das Modell seine Standardstimme (im Deutschen evtl
   neue an dieselbe Stelle, Neustart.
 - **Zwei Mikrofone im Chat:** 🎤 schnell = Diktat von macOS, 🎤 mit Wellen = genau (Whisper auf diesem Mac).
 
+## 0.1.52
+- **App aus der Ferne** (beide Ausgaben, „KAI KI“ und „KAI KI Partner“): KAI, EVA und LEA können die App unter Administration → KI → Geräte
+  aktualisieren oder neu starten. Die App fragt dafür alle 20 s selbst nach (`POST /api/ki-geraet/fern`), unabhängig von den Aufträgen; sie
+  macht den laufenden Auftrag erst fertig (höchstens 5 Minuten), lädt nur die offizielle Veröffentlichung und prüft die Prüfsumme.
+- Beim Aktualisieren liegt die neue App erst fertig neben der alten, bevor die alte in den Papierkorb geht.
+- Mehr offene Dateien erlaubt (macOS gibt nur 256) — zusätzliche Sicherheit gegen „Too many open files“.
+
 ## 0.1.51
 - **Behoben: „Too many open files“** nach gut hundert vertonten oder gehörten Sätzen — die App schließt ihre Zwischendateien jetzt sofort
   (beide Ausgaben, „KAI KI“ und „KAI KI Partner“). Sonst unverändert.

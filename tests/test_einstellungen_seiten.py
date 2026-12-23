@@ -191,7 +191,7 @@ def test_koppeln_trennen_anhalten(bauen, monkeypatch):
     k.koppeln_knopf.click(); assert k.fehler.text() == "Bitte Adresse und Code eintragen."
 
     class KaiAttrappe:
-        def __init__(self, adresse): self.adresse = adresse
+        def __init__(self, adresse, token=None): self.adresse = adresse
         def koppeln(self, code):
             if code != "ABCD-EFGH":
                 raise KaiFehler("Der Code gilt nicht mehr.")

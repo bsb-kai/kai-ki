@@ -112,6 +112,8 @@ class Arbeiter(threading.Thread):
         self.einstellung = einstellung or (lambda: ALLE_AN)
         self._zustand_kai = "bereit"          # zuletzt an KAI gemeldeter Zustand (für hallo_jetzt nach dem Umschalten)
         self.halt = threading.Event()
+        self.pause = threading.Event()        # 0.1.52 (fern.py): keine neuen Aufträge holen, laufende fertig machen
+        self.taetig, self._zaehler = 0, threading.Lock()   # wie viele Fäden gerade holen oder rechnen
         # Nach „Anhalten“/Modellwechsel läuft dieser Ablauf noch kurz weiter — seine Meldungen dürfen die Oberfläche des
         # neuen Ablaufs nicht mehr verändern (ein später „Fehler“ setzte sonst die Knöpfe zurück, obwohl alles lief)
         lebt = lambda f: (lambda *a, **k: None if self.halt.is_set() else f(*a, **k))  # noqa: E731
@@ -124,6 +126,18 @@ class Arbeiter(threading.Thread):
         self.zaehlen = lebt(lambda i, live: zaehlen(f"{quelle}:{i}", live))
         self.sprecher = sprecher or SprecherWahl({})
         self.hoerer = hoerer or Hoerer()
+
+    @contextlib.contextmanager
+    def _arbeit(self):
+        """Holen + Rechnen zählt als tätig. → False in der Pause (Prüfung und Zählen unter einer Sperre: nach `pause` beginnt nichts Neues)."""
+        with self._zaehler:
+            darf = not self.pause.is_set()
+            self.taetig += darf
+        try:
+            yield darf
+        finally:
+            with self._zaehler:
+                self.taetig -= darf
 
     def zusatz(self) -> dict:
         """Lebenszeichen-Zusatz: die Schalter der App + (0.1.40) laufendes Modell, bestätigte Modelle, Umschalten erlaubt."""
@@ -202,9 +216,12 @@ class Arbeiter(threading.Thread):
                     self.halt.wait(2)
                     continue
                 e = self.einstellung()
-                a = self.kai.auftrag(arten=arten, zwecke=zwecke_an(e) if "sprechen" in arten else None)
-                if a:
-                    {"sprechen": self.sprechen, "chat": self.chatten, "hoeren": self.hoeren}.get(a.get("art"), self.bearbeiten)(a)
+                with self._arbeit() as darf:
+                    a = self.kai.auftrag(arten=arten, zwecke=zwecke_an(e) if "sprechen" in arten else None) if darf else None
+                    if a:
+                        {"sprechen": self.sprechen, "chat": self.chatten, "hoeren": self.hoeren}.get(a.get("art"), self.bearbeiten)(a)
+                if not darf:
+                    self.halt.wait(0.5)
             except KaiFehler as e:
                 self.status("getrennt"); self.melden(str(e)); self.halt.wait(15)
             except Exception as e:  # noqa: BLE001
@@ -219,9 +236,12 @@ class Arbeiter(threading.Thread):
                 if "chat" not in arten_an(self.einstellung()):        # „KI-Chat beantworten“ aus → Helfer ruht
                     self.halt.wait(2)
                     continue
-                a = kai.auftrag(arten=("chat",))
-                if a and a.get("art") == "chat" and not self.halt.is_set():
-                    self.chatten(a, kai)
+                with self._arbeit() as darf:
+                    a = kai.auftrag(arten=("chat",)) if darf else None
+                    if a and a.get("art") == "chat" and not self.halt.is_set():
+                        self.chatten(a, kai)
+                if not darf:
+                    self.halt.wait(0.5)
             except KaiFehler:
                 self.halt.wait(15)
             except Exception as e:  # noqa: BLE001

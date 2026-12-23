@@ -115,19 +115,43 @@ def in_papierkorb(p: Path, papierkorb: Path | None = None) -> bool:
         return False
 
 
+def schreibrecht_pruefen(alt: Path) -> None:
+    ordner = Path(alt).parent
+    if not ordner.exists() or not os.access(ordner, os.W_OK):
+        raise UpdateFehler(f"Keine Berechtigung für „{ordner}“ — bitte die neue App von Hand nach „Programme“ ziehen.")
+
+
 def ersetzen(neu: Path, alt: Path) -> Path:
     """Alte App in den Papierkorb, neue an dieselbe Stelle → Pfad der neuen App. Kein Schreibrecht → UpdateFehler (Aufrufer zeigt die
-    neue App im Finder)."""
+    neue App im Finder). 0.1.52: die neue App liegt zuerst fertig NEBEN der alten — scheitert das Kopieren (Platte voll), ist die alte noch da."""
     ziel = Path(alt)
-    if not ziel.parent.exists() or not os.access(ziel.parent, os.W_OK):
-        raise UpdateFehler(f"Keine Berechtigung für „{ziel.parent}“ — bitte die neue App von Hand nach „Programme“ ziehen.")
-    if ziel.exists():
-        if not in_papierkorb(ziel):
-            raise UpdateFehler("Die alte App ließ sich nicht in den Papierkorb legen.")
-    shutil.move(str(neu), str(ziel))
+    schreibrecht_pruefen(ziel)
+    bereit = ziel.with_name(f".{ziel.stem}-neu{ziel.suffix}")
+    try:
+        if bereit.exists():
+            shutil.rmtree(bereit)
+        shutil.move(str(neu), str(bereit))
+    except OSError as e:
+        shutil.rmtree(bereit, ignore_errors=True)
+        raise UpdateFehler(f"Die neue App ließ sich nicht ablegen: {e}") from e
+    if ziel.exists() and not in_papierkorb(ziel):
+        shutil.rmtree(bereit, ignore_errors=True)
+        raise UpdateFehler("Die alte App ließ sich nicht in den Papierkorb legen.")
+    os.rename(bereit, ziel)
     return ziel
 
 
+def neustart_befehl(app: Path, pid: int) -> str:
+    """Wartet, bis diese App beendet ist (höchstens 60 s, dann hart — sie könnte hängen), und öffnet sie neu."""
+    import shlex
+    return (f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done; "
+            f"kill -9 {pid} 2>/dev/null; sleep 1; open -n {shlex.quote(str(app))}")
+
+
 def neu_starten(app: Path) -> None:
-    """Neue App öffnen, sobald diese beendet ist (kleines Hilfsskript wartet 2 s)."""
-    subprocess.Popen(["/bin/sh", "-c", f'sleep 2; open -n "{app}"'], start_new_session=True)
+    """Neue App öffnen, sobald diese beendet ist (kleines Hilfsskript)."""
+    befehl = ["/bin/sh", "-c", neustart_befehl(app, os.getpid())]
+    try:
+        subprocess.Popen(befehl, start_new_session=True)
+    except OSError:                       # „Too many open files“: Popen braucht selbst freie Dateien, posix_spawn nicht
+        os.posix_spawn("/bin/sh", befehl, dict(os.environ), setpgroup=0)
