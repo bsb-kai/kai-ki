@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from kai_ki import umgebung
 
 
@@ -16,4 +18,6 @@ def test_neue_datei_laesst_nichts_offen(tmp_path):
 
 def test_mkstemp_nur_an_einer_stelle():
     quelle = Path(umgebung.__file__).parent
+    if not (quelle / "umgebung.py").exists():
+        pytest.skip("gebaute App: kein Quelltext dabei")
     assert [p.name for p in sorted(quelle.glob("*.py")) if "tempfile.mkstemp(" in p.read_text(encoding="utf-8")] == ["umgebung.py"]
