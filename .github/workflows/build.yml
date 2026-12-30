@@ -20,7 +20,7 @@ jobs:
       - name: Tests (KAI KI Partner)
         # Ausgabe-Prüfungen beider Ausgaben (getrennte Ordner/Anschlüsse/Kennung, gemeinsame Modelle, Sperrdatei, Update-Datei)
         # (eigenes HOME: die Partner-Ausgabe schaut sonst in den echten Ordner der Firmen-App)
-        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py tests/test_katalog.py tests/test_wechsel.py tests/test_kante.py tests/test_einstellungen_seiten.py tests/test_fern.py
+        run: mkdir -p "$RUNNER_TEMP/heim" && HOME="$RUNNER_TEMP/heim" KAI_KI_AUSGABE=partner python -m pytest -q tests/test_ausgabe.py tests/test_pruefung.py tests/test_netzwache.py tests/test_katalog.py tests/test_wechsel.py tests/test_kante.py tests/test_einstellungen_seiten.py tests/test_fern.py tests/test_sicherung.py
       - name: Apps bauen (beide Ausgaben aus EINER Codebasis)
         run: |
           set -euo pipefail
@@ -38,7 +38,7 @@ jobs:
             echo "$AUSGABE" > kai_ki/ausgabe.txt                 # Bau-Schalter: liegt im Bündel neben ausgabe.py
             python bau/symbol.py "$AUSGABE" "symbol-${AUSGABE}.png"
             pyinstaller --noconfirm --windowed --name "$NAME" --osx-bundle-identifier "$KENNUNG" --icon "symbol-${AUSGABE}.png" \
-              --collect-all pypdfium2 --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --hidden-import AppKit --collect-submodules num2words \
+              --collect-all pypdfium2 --collect-all zstandard --hidden-import PySide6.QtSvg --hidden-import Vision --hidden-import Quartz --hidden-import Foundation --hidden-import AppKit --collect-submodules num2words \
               "${EIGENE[@]}" --add-data "modelle.json:kai_ki" --add-data "kai_ki/module.txt:kai_ki" \
               --add-data "training:training" --add-data "kai_ki/ausgabe.txt:kai_ki" --add-data "tests:tests" \
               --collect-all pytest --collect-all _pytest --collect-all pluggy --collect-all iniconfig --collect-all packaging start.py

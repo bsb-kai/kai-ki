@@ -62,7 +62,7 @@ def test_wortlaut_wie_im_dummy(tmp_path, ausgabe):
     p = ausgabe == "partner"
     port, da = "8081" if p else "8080", "auf dem Mac, gemeinsam mit KAI KI" if p else "auf dem Mac"
     assert r["seiten"] == ["Chat", "Aktivität"] + ([] if p else ["Training"]) + ["Einstellungen"]
-    assert r["reiter"] == ["Allgemein", "Modell", "KAI", "Heimnetz"] and r["offen"] == 0
+    assert r["reiter"] == ["Allgemein", "Modell", "KAI", "Heimnetz", "Sicherung"] and r["offen"] == 0
     assert r["allgemein"] == ["Beim Anmelden starten", "Die App startet von selbst, wenn der Mac hochfährt und sich jemand anmeldet.",
                               f"Version {__version__}", "Neue Versionen holst du mit einem Klick."]
     assert r["allgemein_rechts"] == ["[Beim Anmelden starten]", "Nach neuer Version suchen"]
@@ -262,3 +262,28 @@ def test_dienst_wartet_auf_das_erste_modell(bauen, monkeypatch):
     gestartet = []; monkeypatch.setattr(f, "starten", lambda: gestartet.append(1))
     f.lader.stand.clear(); bauen.da.add(KLEIN); f.lader.fertig.emit(KLEIN, ""); bauen.app.processEvents()
     assert gestartet == [1] and not f._start_wartet and f.wechsel.arbeitet("ki") == KLEIN
+
+
+def test_sicherung_seite(bauen, monkeypatch, tmp_path):
+    """Ohne Erlaubnis nur der Hinweis; mit Erlaubnis Stand, Jetzt sichern, Aufbewahren; Schalten geht über den Dienst an KAI."""
+    from kai_ki import sicherung
+    monkeypatch.setattr(sicherung.Sicherung, "verbindungen_setzen", lambda self, kais: setattr(self, "staende", {k.adresse: {} for k in kais}))
+    u = "https://kai.beispiel.de"
+    f = bauen(cfg={"verbindungen": [{"kai_url": u, "token": "t" * 30, "name": "Mac"}]}, seite="sicherung"); s, d = f.sicherungseite, f.sicherung
+    w = s.je[u]; assert not w["an"].isEnabled() and "Wartet auf KAI" in w["satz"].text() and not w["zeilen"][0].isVisible()
+    d.staende[u]["soll"] = {"erlaubt": False, "an": False}; s.zeichnen(); assert "Administration → KI → Geräte" in w["satz"].text()
+    d.staende[u] = {"soll": {"erlaubt": True, "an": True, "tage": 14}, "stand": {"phase": "ok", "frei": 9 * 10 ** 11, "belegt": 11 * 10 ** 9}}
+    d.e["laeufe"] = {u: {"ok": "2026-12-30T05:12:00", "bytes": 11 * 10 ** 9}}; s.zeichnen()
+    assert w["an"].isChecked() and w["jetzt"].isEnabled() and w["tage"].currentText() == "14 Tage" and "in Ordnung" in w["stand"].text() and "900 GB frei" in s.platz.text()
+    gerufen = []; monkeypatch.setattr(d, "schalten", lambda *a, **k: gerufen.append((a, k)))
+    w["jetzt"].click(); w["an"].click(); w["tage"].activated.emit(0)
+    assert gerufen == [((u,), {"jetzt": True}), ((u,), {"an": False}), ((u,), {"tage": 7})]
+    d.e["laeufe"][u]["fehler"] = "Zu wenig Platz"; s.zeichnen(); assert w["stand"].text() == "ging nicht" and "Zu wenig Platz" in w["letzte"].text()
+    from kai_ki.sicherungseite import KennwortDialog
+    k = KennwortDialog(s, d.kennwort_setzen); k.k1.setText("kurz"); k.k2.setText("anders"); k.bestaetigen(); assert "nicht gleich" in k.fehler.text()
+    k.k2.setText("kurz"); k.bestaetigen(); assert "12 Zeichen" in k.fehler.text() and not d.e["kennwort"]
+
+
+def test_schalter_aus_kai(bauen):
+    f = bauen(cfg={"verbindungen": []}); f.aufgaben_aus_kai({"chat": False, "quatsch": True, "sprechen": False})
+    assert f.aufgaben()["chat"] is False and f.aufgaben()["vorlesen"] is True and "quatsch" not in f.cfg["kai_aufgaben"]

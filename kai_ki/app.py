@@ -27,6 +27,8 @@ from .heimnetzfenster import HeimnetzSeite
 from .kaiseite import AUFGABEN, AllgemeinSeite, KaiSeite
 from .lader import ABGEBROCHEN, Lader
 from .modellseite import ModellSeite
+from .sicherung import Sicherung
+from .sicherungseite import SicherungSeite
 from .sprecher_wahl import SprecherWahl, kai_aufgaben
 from .wechsel import Wechsel
 
@@ -44,6 +46,8 @@ class Bote(QObject):
     begonnen = Signal(dict)          # Auftrag hat begonnen (Aktivität)
     umgestellt = Signal(str, str, str)   # neues KI-Modell, voriges, Fehler (leer = arbeitet; „neu“ = Dienst neu starten)
     fern_beenden = Signal()          # 0.1.52: KAI hat Neustart/Aktualisieren verlangt, das Hilfsskript wartet schon
+    aufgaben_soll = Signal(dict)     # 0.1.53: Schalter aus KAI
+    fertig = Signal(object)          # Ergebnis aus im_hintergrund → in der Oberfläche ausführen
     liste_neu = Signal()             # Modellliste aus dem Netz hat Neues
 
 
@@ -268,10 +272,14 @@ class Fenster(QMainWindow):
         self.kaiseite = KaiSeite(self.verbindungen_zustand, self.aufgaben, self.aufgabe_umschalten, self.koppeln, self.verbindung_trennen,
                                  self.alles_umschalten)
         self.heimnetzseite = HeimnetzSeite(self.heimnetz, self.cfg, speichern, geaendert=self.stimme_abgleichen)
+        # Tägliche Sicherung + Schalter aus KAI (0.1.53): eigener Faden je Verbindung, unabhängig vom KAI-Dienst
+        self.sicherung = Sicherung(self.cfg, speichern, aufgaben_setzen=self.bote.aufgaben_soll.emit, melden=self.bote.meldung.emit)
+        self.bote.aufgaben_soll.connect(self.aufgaben_aus_kai); self.bote.fertig.connect(lambda tun: tun())
+        self.sicherungseite = SicherungSeite(self.sicherung, self.im_hintergrund)
         self.einst_reiter = karten.Reiter()
         self.einst_index = {k: self.einst_reiter.addTab(w, name) for k, w, name in (
             ("allgemein", self.allgemein, "Allgemein"), ("modell", self.modellseite, "Modell"), ("kai", self.kaiseite, "KAI"),
-            ("heimnetz", self.heimnetzseite, "Heimnetz"))}
+            ("heimnetz", self.heimnetzseite, "Heimnetz"), ("sicherung", self.sicherungseite, "Sicherung"))}
         self._liste_um = 0.0
         self.bote.liste_neu.connect(self.modellseite.zeichnen)
         self.einst_reiter.currentChanged.connect(lambda i: i == self.einst_index["modell"] and self.liste_holen())
@@ -550,6 +558,25 @@ class Fenster(QMainWindow):
 
     def fern_verbinden(self) -> None:
         self.fern.verbindungen_setzen([Kai(v["kai_url"], v["token"]) for v in self.cfg["verbindungen"]])
+        self.sicherung.verbindungen_setzen([Kai(v["kai_url"], v["token"]) for v in self.cfg["verbindungen"]])
+        self.sicherungseite.zeichnen()
+
+    def aufgaben_aus_kai(self, werte: dict) -> None:
+        """In KAI geschaltet (Administration → KI → Geräte): dieselben Schalter wie „Dieser Mac macht für KAI“."""
+        for key, an in werte.items():
+            if key in self.aufgaben() and key != "sprechen":
+                self.aufgabe_umschalten(key, bool(an))
+        self.kaiseite.zeichnen(self.laeuft() or self._start_wartet)
+
+    def im_hintergrund(self, tun, danach) -> None:
+        """Langes außerhalb der Oberfläche; `danach(ergebnis, fehlersatz)` läuft wieder in ihr."""
+        def lauf():
+            try:
+                erg, fehler = tun(), None
+            except Exception as e:  # noqa: BLE001
+                erg, fehler = None, str(e)[:300]
+            self.bote.fertig.emit(lambda: danach(erg, fehler))
+        threading.Thread(target=lauf, name="hintergrund", daemon=True).start()
 
     def _verbindungen_geaendert(self) -> None:
         speichern(self.cfg); netzwache.kai_adressen_setzen(self.cfg["verbindungen"]); self.fern_verbinden()
@@ -628,7 +655,7 @@ class Fenster(QMainWindow):
 
     def beim_beenden(self):
         """App beenden (Menü „Beenden“, Cmd+Q, Abmelden): Abläufe, Laden, Chat-Modell, Heimnetz und Stimme beenden."""
-        self.fern.stoppen(); self.anhalten(); self.lader.anhalten()
+        self.fern.stoppen(); self.sicherung.stoppen(); self.anhalten(); self.lader.anhalten()
         if self._chat_engine:
             self._chat_engine.stoppen()
         self.heimnetz.stoppen()
