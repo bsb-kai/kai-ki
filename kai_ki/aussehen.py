@@ -229,7 +229,7 @@ def stylesheet(n: str) -> str:
     QLabel#statuspunkt {{ font-size: 15px; }}
     /* ---- Einstellungen (0.1.50, Klick-Dummy): Reiter, Karten, Zeilen ---- */
     QLabel#e_seitentitel {{ font-size: 28px; font-weight: 700; }}
-    QPushButton#e_reiter {{ border: none; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 9px 16px;
+    QPushButton#e_reiter {{ border: none; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 9px 8px;
                    font-size: 16px; font-weight: 400; color: {c['leise']}; }}
     QPushButton#e_reiter:hover {{ color: {c['text']}; }}
     QPushButton#e_reiter:checked {{ border: none; border-bottom: 3px solid {c['primaer']}; background: transparent; color: {c['text']}; font-weight: 700; }}

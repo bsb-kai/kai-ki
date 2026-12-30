@@ -193,7 +193,7 @@ def test_verschluesselte_ablage_auf_dem_mac(dienst, monkeypatch):
         d.kennwort_setzen("Neues-Kennwort-2027"); assert not b.offen()
         with pytest.raises(S.SicherungFehler): b.oeffnen("Bodensee-Möwe-2026")
         assert len(d.tage()) == 1
-        assert "encrypted: YES" in subprocess.run(["hdiutil", "isencrypted", str(b.bild)], capture_output=True, text=True).stderr.replace("yes", "YES") + \
-            subprocess.run(["hdiutil", "isencrypted", str(b.bild)], capture_output=True, text=True).stdout.replace("yes", "YES")
+        b.schliessen()                                                                # isencrypted geht nur bei geschlossenem Speicherbild
+        r = subprocess.run(["hdiutil", "isencrypted", str(b.bild)], capture_output=True, text=True); assert "encrypted: YES" in r.stdout + r.stderr
     finally:
         b.schliessen()

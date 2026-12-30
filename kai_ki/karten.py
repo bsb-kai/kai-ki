@@ -113,7 +113,7 @@ class Reiter(QWidget):
         super().__init__()
         self.setObjectName("seite")
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        self._leiste = QHBoxLayout(); self._leiste.setSpacing(6); self._leiste.setContentsMargins(0, 0, 0, 0); self._leiste.addStretch()
+        self._leiste = QHBoxLayout(); self._leiste.setSpacing(2); self._leiste.setContentsMargins(0, 0, 0, 0); self._leiste.addStretch()
         v.addLayout(self._leiste)
         linie = QFrame(); linie.setObjectName("trenner"); linie.setFixedHeight(1); v.addWidget(linie); v.addSpacing(22)
         self._v = v; self._knoepfe: list[QPushButton] = []; self._seiten: list[QWidget] = []; self._i = -1
@@ -125,7 +125,7 @@ class Reiter(QWidget):
         b.clicked.connect(lambda _=False: self.setCurrentIndex(i))
         # gewählt ist der Name fett — dafür von Anfang an Platz lassen, sonst wird er abgeschnitten und die Leiste springt
         fett = QFont(b.font()); fett.setPixelSize(16); fett.setBold(True)
-        b.setMinimumWidth(QFontMetrics(fett).horizontalAdvance(name) + 36)
+        b.setMinimumWidth(QFontMetrics(fett).horizontalAdvance(name) + 20)
         self._gruppe.addButton(b); self._leiste.insertWidget(i, b); self._knoepfe.append(b)
         self._v.addWidget(w); self._seiten.append(w); w.hide()
         if i == 0:
