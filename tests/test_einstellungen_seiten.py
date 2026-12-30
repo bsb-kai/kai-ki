@@ -142,6 +142,10 @@ def test_modell_nehmen_laden_entfernen(bauen, monkeypatch):
     knopf("ki", KLEIN, "Nehmen").click()
     assert bauen.laden()["modell"] == "qwen35-9b" and s.zeilen[("ki", KLEIN)]["zustand"].text() == "✓ wird benutzt"
     assert set(s.zeilen[("ki", KI)]["knoepfe"]) == ({"Nehmen"} if ausgabe.PARTNER else {"Entfernen", "Nehmen"})
+    import time
+    ende = time.time() + 20                               # der Wechsel läuft in einem eigenen Faden (auf dem Bau-Mac spürbar später)
+    while "Qwen3.5 9B" not in f.heimnetzseite.dienst.quelle_text() and time.time() < ende:
+        time.sleep(0.02)
     assert "Qwen3.5 9B" in f.heimnetzseite.dienst.quelle_text() and f.chat_engine().standard_key == "qwen35-9b"      # Chat und Heimnetz ziehen mit
     # Entfernen nur nach Rückfrage; ein benutztes nie
     fragen, weg = [], []
