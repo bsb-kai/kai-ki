@@ -47,6 +47,11 @@ jobs:
             find "$APP" -path "*training/trainieren.py" | grep -q . && find "$APP" -path "*training/zusammenfuehren.py" | grep -q .
             # Mikrofon (Chat-Reiter): ohne diese Beschreibung beendet macOS die App beim ersten Zugriff; danach neu (ad hoc) signieren
             plutil -insert NSMicrophoneUsageDescription -string "${NAME} nimmt Fragen per Mikrofon auf und erkennt sie auf diesem Mac (Whisper). Nichts verlässt das Gerät." "$APP/Contents/Info.plist"
+            # Umstieg von Fassungen bis 0.1.53 (31.12.2026): die laden nach dem Austausch der App noch „shlex“ nach — aus der alten Stelle in der
+            # schon NEUEN Datei, der Neustart brach ab. In lib-dynload sucht Python zuerst; liegt das Modul dort lesbar, gelingt der Neustart.
+            mkdir -p "$APP/Contents/Resources/umstieg"; cp "$(python -c 'import shlex; print(shlex.__file__)')" "$APP/Contents/Resources/umstieg/shlex.py"
+            ln -s ../../Resources/umstieg/shlex.py "$APP/Contents/Frameworks/lib-dynload/shlex.py"
+            test -s "$APP/Contents/Frameworks/lib-dynload/shlex.py"
             codesign --force --deep --sign - "$APP"
             # Die FERTIGE App muss die richtige Ausgabe sein (Kennung, Ordner, Anschlüsse) …
             "$APP/Contents/MacOS/${NAME}" --ausgabe | tee "ausgabe-${AUSGABE}.json"
