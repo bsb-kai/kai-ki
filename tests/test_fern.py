@@ -128,3 +128,30 @@ def test_neustart_wartet_auf_das_ende(tmp_path):
     s = subprocess.Popen(["/bin/sh", "-c", akt.neustart_befehl(Path("/Applications/KAI KI.app"), p.pid)], env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
     time.sleep(0.8); assert not (tmp_path / "gestartet").exists()
     s.wait(20); assert (tmp_path / "gestartet").read_text().strip() == "/Applications/KAI KI.app"
+
+
+def test_nach_dem_austausch_wird_nichts_nachgeladen(tmp_path):
+    """Mac mini 31.12.2026: die App war schon getauscht, der Neustart lud ein Modul aus der neuen Datei nach und brach ab."""
+    prog = f"""
+import sys, builtins
+from pathlib import Path
+from kai_ki import aktualisieren as akt, fern
+alt, neu = Path({str(tmp_path / 'KAI KI.app')!r}), Path({str(tmp_path / 'neu.app')!r}); alt.mkdir(); neu.mkdir()
+akt.neueste = lambda: {{'version': '99.0.0'}}; akt.laden = lambda info: neu
+akt.in_papierkorb = lambda p, papierkorb=None: (p.rename(p.with_name('alt.app')), True)[1]
+echt, ersetzen = builtins.__import__, akt.ersetzen
+def nur_geladen(name, g=None, l=None, von=(), ebene=0):
+    if ebene == 0 and name not in sys.modules: raise RuntimeError('nachgeladen: ' + name)
+    return echt(name, g, l, von, ebene)
+def tauschen(a, b): z = ersetzen(a, b); builtins.__import__ = nur_geladen; return z
+akt.ersetzen = tauschen
+gestartet, schritte, ende = [], [], []
+akt.subprocess.Popen = lambda b, **k: gestartet.append(b[2])
+class Kai:
+    def _post(self, pfad, daten, timeout=30): schritte.append((daten.get('schritt'), daten.get('text'))); return {{'ok': True}}
+f = fern.Fern(lambda: [], lambda: ende.append(1), melden=lambda t: None, akt=akt, app_pfad=lambda: alt)
+ok = f.ausfuehren(Kai(), {{'nr': 1, 'art': 'update'}}); builtins.__import__ = echt
+print(schritte); assert ok and ende and gestartet and 'open -n' in gestartet[0] and schritte[-1][0] == 'neustart'
+"""
+    r = subprocess.run([sys.executable, "-c", prog], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+    assert r.returncode == 0, r.stdout + r.stderr

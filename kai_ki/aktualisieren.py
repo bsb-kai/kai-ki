@@ -9,10 +9,15 @@ from __future__ import annotations
 import hashlib
 import os
 import json
+import shlex
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+# ⚠️ Nach ersetzen() liegt an der Stelle der laufenden App schon die NEUE: was dann erst nachgeladen würde, käme aus der falschen Datei
+# („incorrect header check“, Mac mini 31.12.2026 — getauscht, aber nicht neu gestartet). Deshalb hier und in fern.py KEINE Importe in Funktionen,
+# die nach dem Austausch laufen (Prüfung: test_fern.py test_nach_dem_austausch_wird_nichts_nachgeladen).
 
 from . import __version__, ausgabe
 
@@ -143,7 +148,6 @@ def ersetzen(neu: Path, alt: Path) -> Path:
 
 def neustart_befehl(app: Path, pid: int) -> str:
     """Wartet, bis diese App beendet ist (höchstens 60 s, dann hart — sie könnte hängen), und öffnet sie neu."""
-    import shlex
     return (f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done; "
             f"kill -9 {pid} 2>/dev/null; sleep 1; open -n {shlex.quote(str(app))}")
 
