@@ -619,6 +619,25 @@ class Engine:
                 pass
             raise
 
+    def neu_starten(self, warten_s: float = 60) -> None:
+        """Rechenprogramm mit demselben Modell neu starten, weil es stillsteht (0.1.55). Der hängende Auftrag zählt noch als Nutzer; andere
+        laufende dürfen bis `warten_s` zu Ende rechnen, neue warten. Startet gerade schon jemand neu oder wechselt, nur darauf warten."""
+        with self._nutzung:
+            if self._wechselt:
+                while self._wechselt:
+                    self._nutzung.wait()
+                return
+            self._wechselt = True
+            bis = time.monotonic() + warten_s
+            while self._nutzer > 1 and time.monotonic() < bis:
+                self._nutzung.wait(max(0.01, bis - time.monotonic()))
+        try:
+            self.stoppen()                         # die hängende Anfrage endet damit von selbst
+            self.starten(versuche=1)
+        finally:
+            with self._nutzung:
+                self._wechselt = False; self._nutzung.notify_all()
+
     def standard_setzen(self, key: str) -> None:
         """Anderes KI-Modell benutzen (0.1.50): laufende Aufträge rechnen zu Ende, dann startet das Rechenprogramm mit dem neuen Modell;
         neue Aufträge warten so lange. Startet es nicht, arbeitet wieder das vorige und der Fehler geht an den Aufrufer."""

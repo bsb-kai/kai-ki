@@ -717,6 +717,13 @@ dem Auftrag; ohne Probe nimmt das Modell seine Standardstimme (im Deutschen evtl
   neue an dieselbe Stelle, Neustart.
 - **Zwei Mikrofone im Chat:** 🎤 schnell = Diktat von macOS, 🎤 mit Wellen = genau (Whisper auf diesem Mac).
 
+## 0.1.55
+- **Zeitgrenze je einzelner Seite** (`seitenwache.py`): 5 Minuten ohne Fortschritt oder 15 Minuten insgesamt → die App gibt nur diese Seite auf
+  und liest mit der nächsten weiter. Steht das Modell, startet die App das Rechenprogramm selbst neu. Die Grenze gilt nie für einen ganzen
+  Stapel; Wartezeit (Modell lädt, andere Frage rechnet) zählt nicht mit.
+- **Hänger melden:** das Ergebnis trägt `haenger` = {art, schritt, sekunden, neustart}; KAI zeigt sie am Gerät und lässt die Seite einmal neu lesen.
+- Startet das Modell nicht neu, holt die App keine Aufträge ab, meldet den Fehler an KAI und versucht es jede Minute erneut.
+
 ## 0.1.52
 - **App aus der Ferne** (beide Ausgaben, „KAI KI“ und „KAI KI Partner“): KAI, EVA und LEA können die App unter Administration → KI → Geräte
   aktualisieren oder neu starten. Die App fragt dafür alle 20 s selbst nach (`POST /api/ki-geraet/fern`), unabhängig von den Aufträgen; sie

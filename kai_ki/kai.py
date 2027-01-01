@@ -108,12 +108,13 @@ class Kai:
 
     def ergebnis(self, auftrag_id: int, text: str | None = None, fehler: str | None = None, dauer_ms: int | None = None,
                  tokens_ein: int | None = None, tokens_aus: int | None = None, ton: str | None = None, modell: str | None = None,
-                 rechenzeit_s: float | None = None, wechsel_s: float | None = None) -> None:
+                 rechenzeit_s: float | None = None, wechsel_s: float | None = None, haenger: dict | None = None) -> None:
         """ton = WAV als base64 (Auftragsart „sprechen“). 0.1.40: `modell` = id des Modells, mit dem gerechnet wurde (Chat/Lesen),
-        `rechenzeit_s` = Sekunden, die das Modell gerechnet hat, `wechsel_s` = Sekunden für einen Modellwechsel vorher (sonst fehlt es)."""
+        `rechenzeit_s` = Sekunden, die das Modell gerechnet hat, `wechsel_s` = Sekunden für einen Modellwechsel vorher (sonst fehlt es).
+        0.1.55: `haenger` = {art: stillstand|zu_lang, schritt, sekunden, neustart}, wenn die Seite wegen der Zeitgrenze aufgegeben wurde."""
         daten = {"id": auftrag_id, "text": text, "fehler": fehler, "dauer_ms": dauer_ms, "tokens_ein": tokens_ein, "tokens_aus": tokens_aus,
                  "ton": ton}
-        for k, v in (("modell", modell), ("rechenzeit_s", rechenzeit_s), ("wechsel_s", wechsel_s)):
+        for k, v in (("modell", modell), ("rechenzeit_s", rechenzeit_s), ("wechsel_s", wechsel_s), ("haenger", haenger)):
             if v is not None:
                 daten[k] = v
         self._post("ergebnis", daten, timeout=300)

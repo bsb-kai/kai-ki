@@ -18,6 +18,9 @@ bzw. `optionen` → `modell`): null/fehlt/„standard“ = Grundeinstellung der 
 darf nie still echte Fragen beantworten, deshalb wird ggf. zurückgewechselt). Ein anderes Modell nur mit dem Schalter „Umschalten
 erlauben“ (Einstellungen → Modell, Vorgabe aus) und wenn es vollständig auf dem Mac liegt — sonst geht der Auftrag mit klarem
 Fehler zurück, statt mit dem falschen Modell zu rechnen. Gewechselt wird erst, wenn kein anderer Auftrag mehr rechnet (Engine.benutzen).
+Ab 0.1.55 (2027-01-01): Zeitgrenze je einzelner Seite (seitenwache.py). Hängt eine Seite, geht sie mit `haenger` an KAI zurück und
+der Ablauf macht mit der nächsten weiter; steht das Modell, startet das Rechenprogramm neu. Gelingt das nicht, holt die App keine
+Aufträge mehr ab (sonst gingen alle wartenden nacheinander als Fehler zurück), meldet „fehler“ und versucht es jede Minute erneut.
 Das Ergebnis trägt `modell` (id) und `rechenzeit_s`; das Lebenszeichen `modell`, `modelle` (vollständig + per Prüfsumme bestätigt) und
 `umschalten`."""
 import base64
@@ -32,6 +35,7 @@ from . import netzwache
 from .engine import Engine, antwort_ergaenzen, chat_nachrichten
 from .kai import Kai, KaiFehler
 from .seite import MAX_KANTE, kante_aus, kante_passend, png_masse, texterkennung, zu_png
+from .seitenwache import SeiteHaengt, Seitenwache
 from .sprecher_wahl import AUS_TEXT_KAI, SprecherWahl, abweichung, zweck_von
 from .hoerer import Hoerer
 
@@ -112,6 +116,7 @@ class Arbeiter(threading.Thread):
         self.einstellung = einstellung or (lambda: ALLE_AN)
         self._zustand_kai = "bereit"          # zuletzt an KAI gemeldeter Zustand (für hallo_jetzt nach dem Umschalten)
         self.halt = threading.Event()
+        self.modell_steht = threading.Event()  # 0.1.55: das Rechenprogramm ließ sich nicht neu starten → nichts abholen
         self.pause = threading.Event()        # 0.1.52 (fern.py): keine neuen Aufträge holen, laufende fertig machen
         self.taetig, self._zaehler = 0, threading.Lock()   # wie viele Fäden gerade holen oder rechnen
         # Nach „Anhalten“/Modellwechsel läuft dieser Ablauf noch kurz weiter — seine Meldungen dürfen die Oberfläche des
@@ -204,6 +209,9 @@ class Arbeiter(threading.Thread):
             threading.Thread(target=self._chat_helfer, name=f"chat-{i + 1}", daemon=True).start()
         letztes_hallo, war = 0.0, None
         while not self.halt.is_set():
+            if self.modell_steht.is_set() and not self._modell_neu_starten("neuer Versuch"):
+                self.halt.wait(self.NEUER_VERSUCH_S)
+                continue
             try:
                 arten = arten_an(self.einstellung())
                 zustand = "bereit" if arten else "ruht"       # alle Aufgaben aus: nichts abholen, aber weiter melden
@@ -227,13 +235,32 @@ class Arbeiter(threading.Thread):
             except Exception as e:  # noqa: BLE001
                 self.melden(f"Unerwarteter Fehler: {e}"); self.halt.wait(15)
 
+    NEUER_VERSUCH_S = 60
+
+    def _modell_neu_starten(self, grund: str) -> bool:
+        """Rechenprogramm neu starten. → läuft es wieder? Sonst steht der Fehler in der App und in KAI, run() versucht es erneut."""
+        if self.halt.is_set():
+            return False
+        self.status("startet"); self.melden(f"Das Modell wird neu gestartet ({grund}) …")
+        self.melden_kai("laedt", "Das Modell stand still und wird neu gestartet …")
+        try:
+            self.engine.neu_starten()
+        except Exception as e:  # noqa: BLE001
+            self.modell_steht.set()
+            self.status("fehler"); self.melden(f"Modell konnte nicht neu starten: {e}")
+            self.melden_kai("fehler", f"Modell konnte nicht neu starten: {e}"[:300])
+            return False
+        self.modell_steht.clear()
+        self.melden("Das Modell läuft wieder."); self.melden_kai("bereit")
+        return True
+
     def _chat_helfer(self) -> None:
         """Holt nur Chat-Aufträge und beantwortet sie — parallel zum Hauptablauf. Eigene Verbindung zu KAI (die Sitzung des
         Hauptablaufs wartet oft 20 s auf den nächsten Auftrag)."""
         kai = Kai(self.kai.adresse, self.kai.token)
         while not self.halt.is_set():
             try:
-                if "chat" not in arten_an(self.einstellung()):        # „KI-Chat beantworten“ aus → Helfer ruht
+                if self.modell_steht.is_set() or "chat" not in arten_an(self.einstellung()):   # Modell steht bzw. „KI-Chat beantworten“ aus → Helfer ruht
                     self.halt.wait(2)
                     continue
                 with self._arbeit() as darf:
@@ -368,31 +395,47 @@ class Arbeiter(threading.Thread):
             self.erledigt({"id": a["id"], "dauer_s": 0, "ok": False, "fehler": fehler, "art": "lesen", "modell": ziel})
             return
 
-        def zaehler(live: dict) -> None:
-            stand.update(live); self.zaehlen(a["id"], live)
-        try:
+        def rechnen(wache: Seitenwache) -> tuple:
             seiten = a.get("seiten") or []
             if not seiten:
                 raise ValueError("Auftrag ohne Seite")
             seite, kante = (seiten[0]["data"], seiten[0].get("mime", "image/jpeg")), kante_aus(a.get("kante"))
             png = zu_png(*seite) if kante == MAX_KANTE else zu_png(*seite, kante)
+            wache.schritt("text")
             ocr = texterkennung(png) if a.get("ocr") else ""
             aufgabe, antwort_tokens = aufgabe_mit_texterkennung(a["aufgabe"], ocr), int(a.get("max_tokens") or 3000)
             if kante > MAX_KANTE:
+                wache.schritt("bild")
                 passt = kante_passend(kante, png_masse(png), aufgabe, antwort_tokens, engine_modul.KONTEXT_JE_PLATZ)
                 if passt < kante:
                     self.melden(f"Leseauftrag {a['id']}: Bild mit {passt} statt {kante} Punkten — sonst passt es nicht in den Kontext.")
                     png = zu_png(*seite, passt)
+
+            def zaehler(live: dict) -> None:
+                wache.lebt(); stand.update(live); self.zaehlen(a["id"], live)
+            wache.schritt("wartet")                  # anderes Modell laden bzw. auf laufende Fragen warten zählt nicht zur Seite
             with self._mit_modell(ziel) as wechsel_s:
+                wache.schritt("modell")
                 t0 = time.time()
                 text, ein, aus = self.engine.fragen(png, aufgabe, antwort_tokens, zaehler=zaehler)
-                rechen = round(time.time() - t0, 1)
+                return text, ein, aus, ocr, wechsel_s, round(time.time() - t0, 1)
+        try:
+            text, ein, aus, ocr, wechsel_s, rechen = Seitenwache().ausfuehren(rechnen)
             text = antwort_ergaenzen(text, ocr)
             dauer = int((time.time() - beginn) * 1000)
             self.kai.ergebnis(a["id"], text=text, dauer_ms=dauer, tokens_ein=ein, tokens_aus=aus, modell=ziel, rechenzeit_s=rechen,
                               wechsel_s=round(wechsel_s, 1) if wechsel_s else None)
             self.erledigt({"id": a["id"], "dauer_s": dauer / 1000, "ok": True, "tokens": ein + aus, "tokens_ein": ein, "tokens_aus": aus, "art": "lesen",
                            "je_s": stand.get("je_s"), "modell": ziel})
+        except SeiteHaengt as h:                      # 0.1.55: Seite aufgeben, KAI Bescheid geben, mit der nächsten weiter
+            dauer = int((time.time() - beginn) * 1000)
+            self.melden(f"Leseauftrag {a['id']}: {h}")
+            self.erledigt({"id": a["id"], "dauer_s": dauer / 1000, "ok": False, "fehler": str(h), "art": "lesen", "modell": ziel})
+            try:
+                self.kai.ergebnis(a["id"], fehler=str(h), dauer_ms=dauer, modell=ziel, haenger=h.fuer_kai())
+            finally:
+                if h.modell_steht:
+                    self._modell_neu_starten("es stand still")
         except KaiFehler:
             raise
         except Exception as e:  # noqa: BLE001 — Fehler an KAI melden, dort steht er beim Lieferschein
