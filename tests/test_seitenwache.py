@@ -3,6 +3,7 @@ Das Rechenprogramm ist hier ein kleiner echter HTTP-Dienst, der mitten in der An
 import base64
 import io
 import json
+import socketserver
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +13,17 @@ from PIL import Image
 
 from kai_ki import arbeiter, engine, seitenwache
 from test_pruefung import KaiAttrappe
+
+
+class Dienst(ThreadingHTTPServer):
+    """Ohne Abfrage des Rechnernamens: HTTPServer fragt beim Start socket.getfqdn() — auf den Prüf-Macs dauert das bis zu 35 s und zählte als
+    Laufzeit der Seite (Bau 01.01.2027). Die App selbst benutzt HTTPServer nicht."""
+    daemon_threads = True
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 
 puf = io.BytesIO(); Image.new("RGB", (60, 80), "white").save(puf, "PNG")
 SEITE = {"data": base64.b64encode(puf.getvalue()).decode(), "mime": "image/png"}
@@ -60,7 +72,7 @@ class Modell:
                 except OSError:
                     pass
         self.tot = threading.Event()
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H); self.server.daemon_threads = True
+        self.server = Dienst(("127.0.0.1", 0), H)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return self.server.server_port
 
